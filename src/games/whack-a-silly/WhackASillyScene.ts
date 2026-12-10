@@ -1,4 +1,13 @@
 import Phaser from 'phaser'
+import starArt from '../../shared/art/level-star.webp'
+import sunArt from '../odd-one-out/art/sun.webp'
+import daisyArt from '../odd-one-out/art/daisy.webp'
+import tulipArt from '../odd-one-out/art/tulip.webp'
+import sunflowerArt from '../odd-one-out/art/sunflower.webp'
+import butterflyArt from '../odd-one-out/art/butterfly.webp'
+import birdArt from '../odd-one-out/art/bird.webp'
+import heartArt from '../odd-one-out/art/heart-red.webp'
+import fieldUrl from './art/felt-field.webp'
 import { playTone } from '../../shared/audio'
 import { levelFor } from '../../shared/level'
 import { addStars, loadProgress, saveData, saveSkill, sessionStart } from '../../shared/progress'
@@ -58,6 +67,17 @@ const CRITTER_URLS = import.meta.glob('./critters/*.png', {
   import: 'default',
 }) as Record<string, string>
 
+const FELT_PROPS = [
+  ['star', starArt, 26],
+  ['sun', sunArt, 56],
+  ['flower-0', daisyArt, 44],
+  ['flower-1', tulipArt, 44],
+  ['flower-2', sunflowerArt, 44],
+  ['butterfly', butterflyArt, 40],
+  ['bird', birdArt, 30],
+  ['heart', heartArt, 30],
+] as const
+
 /** Thwack base pitch (D5); the combo step shifts it up in semitones. */
 const THWACK_BASE = 587
 /** Wake-up anticipation window before a critter actually rises. */
@@ -66,9 +86,9 @@ const ANTICIPATE_MS = 240
 // ART SPEC palette — garden scene.
 const SKY_TOP = 0xbde3ff
 const SKY_BOTTOM = 0xe8f6ff
-const GRASS_TOP = 0x8fd14f
-const GRASS_BOTTOM = 0x6bcb77
-const HILL = 0xa7d98a // pale hill band on the horizon
+const GRASS_TOP = 0x9cb765
+const GRASS_BOTTOM = 0x789b59
+const HILL = 0xb5cd88 // pale hill band on the horizon
 const HORIZON_SHADE = 0x74be49 // darker grass band under the horizon
 const SUN_GLOW = 0xfff3c0
 const GOLD = 0xffd93d
@@ -126,7 +146,7 @@ interface Hole {
   /** Full-body critter rig: rig.outer carries position/scale/depth (never
    *  tweened); rig.inner is tweened + hidden whenever the critter is down. */
   rig: CritterRig
-  skirt: Phaser.GameObjects.Graphics
+  skirt: Phaser.GameObjects.Image
   lip: Phaser.GameObjects.Image
   /** 'waking' = telegraphing (mound wiggle) before the critter actually rises. */
   state: 'down' | 'waking' | 'rising' | 'up' | 'leaving'
@@ -176,6 +196,7 @@ export default class WhackASillyScene extends Phaser.Scene {
   private transitioning = false
 
   private bgGfx!: Phaser.GameObjects.Graphics
+  private turf!: Phaser.GameObjects.Image
   private holes: Hole[] = []
   private sun!: Phaser.GameObjects.Image
   private flowers: Phaser.GameObjects.Image[] = []
@@ -201,6 +222,8 @@ export default class WhackASillyScene extends Phaser.Scene {
 
   /** Load the full-body critter sprites before create() builds the holes. */
   preload(): void {
+    this.load.image('was-felt-field', fieldUrl)
+    for (const [name, url] of FELT_PROPS) this.load.image(`was-art-${name}`, url)
     for (const critter of CRITTERS) {
       const url = CRITTER_URLS[`./critters/${critter.id}.png`]
       if (!url) throw new Error(`Missing critter sprite: ${critter.id}.png`)
@@ -238,6 +261,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     this.makeTextures()
 
     this.bgGfx = this.add.graphics().setDepth(0)
+    this.turf = this.add.image(0, 0, 'was-felt-field').setOrigin(0).setDepth(0.5)
     this.buildScenery()
     this.buildHoles()
     this.buildEmitters()
@@ -380,15 +404,24 @@ export default class WhackASillyScene extends Phaser.Scene {
     tex.refresh() // required for the WebGL upload
   }
 
+  private bakeFeltProp(name: string, cssSize: number): void {
+    const key = `was-${name}`
+    if (this.textures.exists(key)) return
+    const source = this.textures.get(`was-art-${name}`).getSourceImage()
+    if (!(source instanceof HTMLImageElement)) return
+    const size = this.px(cssSize)
+    const side = Math.ceil(size * 1.5)
+    const scale = size / Math.max(source.width, source.height)
+    const width = source.width * scale
+    const height = source.height * scale
+    const texture = this.textures.createCanvas(key, side, side)
+    if (!texture) return
+    texture.getContext().drawImage(source, (side - width) / 2, (side - height) / 2, width, height)
+    texture.refresh()
+  }
+
   private makeTextures(): void {
-    this.emojiTexture('was-star', '⭐', 26)
-    this.emojiTexture('was-sun', '☀️', 56)
-    this.emojiTexture('was-flower-0', '🌼', 44)
-    this.emojiTexture('was-flower-1', '🌷', 44)
-    this.emojiTexture('was-flower-2', '🌻', 44)
-    this.emojiTexture('was-butterfly', '🦋', 40)
-    this.emojiTexture('was-bird', '🐦', 30)
-    this.emojiTexture('was-heart', '💖', 30)
+    for (const [name, , size] of FELT_PROPS) this.bakeFeltProp(name, size)
     this.emojiTexture('was-note', '🎵', 28)
     this.emojiTexture('was-zzz', '💤', 30)
 
@@ -556,7 +589,10 @@ export default class WhackASillyScene extends Phaser.Scene {
       rig.outer.setDepth(band + 2)
 
       // Grass skirt (matches bg grass) hides the critter's below-rim transit.
-      const skirt = this.add.graphics().setDepth(band + 3)
+      const skirt = this.add
+        .image(0, 0, 'was-felt-field')
+        .setOrigin(0)
+        .setDepth(band + 3)
       // Front dirt lip — drawn over the critter so it emerges from inside.
       const lip = this.add.image(0, 0, 'was-lip').setDepth(band + 4)
 
@@ -708,6 +744,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     const grassH = h - skyH
 
     this.drawBackground(w, skyH, grassH)
+    this.turf.setPosition(0, skyH).setDisplaySize(w, grassH)
 
     this.computeMoundScale()
     const { x0, y0, rw, rh } = this.layoutMetrics()
@@ -720,7 +757,7 @@ export default class WhackASillyScene extends Phaser.Scene {
         return
       }
       const spot = this.board[i]
-      this.positionHole(hole, x0 + spot.x * rw, y0 + spot.y * rh, skyH, h)
+      this.positionHole(hole, x0 + spot.x * rw, y0 + spot.y * rh)
       if (hole.state === 'down') this.parkDown(hole)
     })
     this.applyDepth()
@@ -760,7 +797,7 @@ export default class WhackASillyScene extends Phaser.Scene {
   }
 
   /** Place one hole's mound/rig/skirt/lip at a world center. */
-  private positionHole(hole: Hole, cx: number, cy: number, skyH: number, h: number): void {
+  private positionHole(hole: Hole, cx: number, cy: number): void {
     const s = this.moundScale
     hole.x = cx
     hole.y = cy
@@ -771,7 +808,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     hole.moundBack.setVisible(true).setAlpha(1)
     hole.lip.setVisible(true).setAlpha(1)
     hole.skirt.setVisible(true).setAlpha(1)
-    this.drawSkirt(hole, skyH, h)
+    this.drawSkirt(hole)
   }
 
   /** Hide a hole not in this episode's board (parked + non-interactive). */
@@ -831,33 +868,20 @@ export default class WhackASillyScene extends Phaser.Scene {
     g.fillRect(0, skyH, w, this.px(30))
   }
 
-  /** Grass apron in front of the critter, gradient-matched to the bg grass. */
-  private drawSkirt(hole: Hole, skyH: number, h: number): void {
+  /** Crop the field itself to hide the lower body as the critter rises. */
+  private drawSkirt(hole: Hole): void {
+    const { scaleX, scaleY, x, y } = this.turf
     const s = this.moundScale
-    const top = hole.y + this.px(24) * s
-    const halfW = this.px(MOUND_W * 0.52) * s
-    const height = this.px(150) * s
-    const topColor = this.grassColorAt(top, skyH, h)
-    const botColor = this.grassColorAt(top + height, skyH, h)
-    hole.skirt.clear()
-    hole.skirt.fillGradientStyle(topColor, topColor, botColor, botColor, 1)
-    hole.skirt.fillRoundedRect(hole.x - halfW, top, halfW * 2, height, {
-      tl: this.px(30) * s,
-      tr: this.px(30) * s,
-      bl: 0,
-      br: 0,
-    })
-  }
+    const halfWidth = this.px(MOUND_W * 0.52) * s
+    const left = Math.max(0, hole.x - halfWidth)
+    const right = Math.min(this.scale.width, hole.x + halfWidth)
+    const top = Math.min(this.scale.height, hole.y + this.px(24) * s)
+    const bottom = Math.min(this.scale.height, top + this.px(150) * s)
 
-  /** Sample the bg grass vertical gradient at a world Y (so the skirt vanishes). */
-  private grassColorAt(worldY: number, skyH: number, h: number): number {
-    const t = Phaser.Math.Clamp((worldY - skyH) / (h - skyH), 0, 1)
-    return Phaser.Display.Color.Interpolate.ColorWithColor(
-      Phaser.Display.Color.IntegerToColor(GRASS_TOP),
-      Phaser.Display.Color.IntegerToColor(GRASS_BOTTOM),
-      100,
-      t * 100,
-    ).color
+    hole.skirt
+      .setPosition(x, y)
+      .setScale(scaleX, scaleY)
+      .setCrop(left / scaleX, (top - y) / scaleY, (right - left) / scaleX, (bottom - top) / scaleY)
   }
 
   // ─── Spawning (Phaser timers, never setInterval) ─────────────────────────

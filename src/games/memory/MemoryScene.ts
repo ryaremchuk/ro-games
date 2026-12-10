@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { playTone } from '../../shared/audio'
 import { addStars } from '../../shared/progress'
 import { onViewportResize, viewportSize } from '../../shared/viewport'
+import boardUrl from './art/felt-board.webp'
 import { CARD_SUBJECTS, PAW_PRINT } from './art'
 import type { ArtSubject } from './art'
 import { cardsForLevel, dealBoard, isMatch, rowsFor } from './logic'
@@ -11,15 +12,7 @@ import type { MemoryTestApi } from './testHook'
 const GAME_ID = 'memory'
 
 // ─── Palette (art spec) ──────────────────────────────────────────────────────
-const SKY = 0xbbe3f5
-const HILL_BACK = 0xcdebb8
-const HILL_FRONT = 0xb4dfa0
-const SUN = 0xffe9a8
-const CLOUD = 0xffffff
-const CARD_BACK = 0x4fc3f7
-const CARD_FRONT = 0xfff8f0
-const CARD_BORDER = 0xffffff
-const CARD_SHADOW = 0x000000
+const CARD_SHADOW = 0x563842
 const GLOW = 0xffe082
 const CONFETTI_TINTS = [0x4fc3f7, 0xf48fb1, 0xffe082, 0xa5d6a7, 0xce93d8, 0xffab91]
 const SPARKLE_TINTS = [0xffe082, 0xfff176, 0xffb74d, 0xf48fb1]
@@ -45,9 +38,10 @@ interface Card {
   container: Phaser.GameObjects.Container
   shadow: Phaser.GameObjects.Graphics
   glow: Phaser.GameObjects.Graphics
-  back: Phaser.GameObjects.Graphics
+  back: Phaser.GameObjects.Image
   paw: Phaser.GameObjects.Image
-  front: Phaser.GameObjects.Graphics
+  front: Phaser.GameObjects.Image
+  artBackdrop: Phaser.GameObjects.Graphics
   art: Phaser.GameObjects.Image
   faceUp: boolean
   matched: boolean
@@ -69,7 +63,7 @@ export default class MemoryScene extends Phaser.Scene {
   private gap = 0
   private portrait = false
 
-  private bg!: Phaser.GameObjects.Graphics
+  private bg!: Phaser.GameObjects.Image
   private fade!: Phaser.GameObjects.Rectangle
   private sparkles!: Phaser.GameObjects.Particles.ParticleEmitter
   private fireworks!: Phaser.GameObjects.Particles.ParticleEmitter
@@ -92,6 +86,7 @@ export default class MemoryScene extends Phaser.Scene {
   // ─── Asset load ────────────────────────────────────────────────────────────
 
   preload(): void {
+    this.load.image('mem-board', boardUrl)
     for (const subject of CARD_SUBJECTS) {
       this.load.image(`art-${subject.key}`, subject.textureUrl)
     }
@@ -103,7 +98,7 @@ export default class MemoryScene extends Phaser.Scene {
     this.subjectByKey = new Map(CARD_SUBJECTS.map((s) => [s.key, s]))
     this.makeTextures()
 
-    this.bg = this.add.graphics().setDepth(-10)
+    this.bg = this.add.image(0, 0, 'mem-board').setDepth(-10)
     this.fade = this.add
       .rectangle(0, 0, 10, 10, 0xffffff)
       .setOrigin(0, 0)
@@ -182,6 +177,8 @@ export default class MemoryScene extends Phaser.Scene {
   // ─── Textures ───────────────────────────────────────────────────────────────
 
   private makeTextures(): void {
+    this.makeSewnFace('mem-face-down', '#8bc3c7', '#438d99', '#dceee0')
+    this.makeSewnFace('mem-face-up', '#fffaf0', '#f2dec2', '#b38c72')
     if (!this.textures.exists('mem-star')) {
       const g = this.add.graphics()
       const cx = this.px(12)
@@ -265,29 +262,8 @@ export default class MemoryScene extends Phaser.Scene {
   private drawBackground(): void {
     const w = this.scale.width
     const h = this.scale.height
-    const g = this.bg
-    g.clear()
-    g.fillStyle(SKY, 1)
-    g.fillRect(0, 0, w, h)
-    // Two soft hill bands rising from the bottom (no outlines).
-    g.fillStyle(HILL_BACK, 1)
-    g.fillEllipse(w * 0.32, h * 0.98, w * 1.5, h * 0.55)
-    g.fillStyle(HILL_FRONT, 1)
-    g.fillEllipse(w * 0.74, h * 1.06, w * 1.6, h * 0.6)
-    // Plain sun disc, top-right (clear of the top-left home button / badge).
-    g.fillStyle(SUN, 0.9)
-    g.fillCircle(w * 0.83, h * 0.14, this.px(46))
-    // A few pale blob clouds — static so they never compete with the cards.
-    g.fillStyle(CLOUD, 0.7)
-    this.drawCloud(g, w * 0.22, h * 0.16, this.px(46))
-    this.drawCloud(g, w * 0.6, h * 0.09, this.px(38))
-    this.drawCloud(g, w * 0.46, h * 0.26, this.px(34))
-  }
-
-  private drawCloud(g: Phaser.GameObjects.Graphics, x: number, y: number, r: number): void {
-    g.fillEllipse(x, y, r * 2.4, r * 1.3)
-    g.fillEllipse(x - r * 0.7, y + r * 0.2, r * 1.5, r)
-    g.fillEllipse(x + r * 0.8, y + r * 0.25, r * 1.4, r * 0.9)
+    const cover = Math.max(w / this.bg.width, h / this.bg.height)
+    this.bg.setPosition(w / 2, h / 2).setScale(cover)
   }
 
   // ─── Layout ──────────────────────────────────────────────────────────────
@@ -350,7 +326,6 @@ export default class MemoryScene extends Phaser.Scene {
   private drawCardGraphics(card: Card): void {
     const s = this.cardSize
     const r = 0.12 * s
-    const b = 0.05 * s
     const off = this.px(6)
     const half = s / 2
 
@@ -362,19 +337,11 @@ export default class MemoryScene extends Phaser.Scene {
     card.glow.fillStyle(GLOW, 1)
     card.glow.fillRoundedRect(-half, -half, s, s, r)
 
-    card.back.clear()
-    card.back.fillStyle(CARD_BORDER, 1)
-    card.back.fillRoundedRect(-half, -half, s, s, r)
-    card.back.fillStyle(CARD_BACK, 1)
-    card.back.fillRoundedRect(-half + b, -half + b, s - 2 * b, s - 2 * b, Math.max(r - b, 2))
-
-    card.front.clear()
-    card.front.fillStyle(CARD_BORDER, 1)
-    card.front.fillRoundedRect(-half, -half, s, s, r)
-    card.front.fillStyle(CARD_FRONT, 1)
-    card.front.fillRoundedRect(-half + b, -half + b, s - 2 * b, s - 2 * b, Math.max(r - b, 2))
-    card.front.fillStyle(card.blob, 1)
-    card.front.fillCircle(0, 0, 0.34 * s)
+    card.back.setDisplaySize(s, s)
+    card.front.setDisplaySize(s, s)
+    card.artBackdrop.clear()
+    card.artBackdrop.fillStyle(card.blob, 0.82)
+    card.artBackdrop.fillCircle(0, 0, 0.34 * s)
 
     card.paw.setDisplaySize(0.55 * s, 0.55 * s)
     card.art.setDisplaySize(0.8 * s, 0.8 * s)
@@ -387,6 +354,39 @@ export default class MemoryScene extends Phaser.Scene {
     if (rect) rect.setTo(-hit / 2, -hit / 2, hit, hit)
   }
 
+  private makeSewnFace(key: string, light: string, base: string, stitches: string): void {
+    if (this.textures.exists(key)) return
+    const side = 384
+    const texture = this.textures.createCanvas(key, side, side)
+    if (!texture) throw new Error(`Memory: could not create ${key}`)
+    const ctx = texture.getContext()
+    const lip = side * 0.034
+    const radius = side * 0.13
+
+    ctx.fillStyle = '#c59d77'
+    ctx.beginPath()
+    ctx.roundRect(0, 0, side, side, radius)
+    ctx.fill()
+
+    const gradient = ctx.createLinearGradient(0, 0, side * 0.35, side)
+    gradient.addColorStop(0, light)
+    gradient.addColorStop(1, base)
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    ctx.roundRect(lip, lip, side - lip * 2, side - lip * 2, radius * 0.85)
+    ctx.fill()
+
+    const edge = side * 0.064
+    ctx.strokeStyle = stitches
+    ctx.lineWidth = side * 0.012
+    ctx.lineCap = 'round'
+    ctx.setLineDash([side * 0.052, side * 0.028])
+    ctx.beginPath()
+    ctx.roundRect(edge, edge, side - 2 * edge, side - 2 * edge, radius * 0.7)
+    ctx.stroke()
+    texture.refresh()
+  }
+
   // ─── Dealing ───────────────────────────────────────────────────────────────
 
   private createCard(subjectKey: string, pairId: number, index: number): Card {
@@ -394,11 +394,12 @@ export default class MemoryScene extends Phaser.Scene {
     const container = this.add.container(0, 0).setDepth(1)
     const shadow = this.add.graphics()
     const glow = this.add.graphics().setAlpha(0)
-    const back = this.add.graphics()
+    const back = this.add.image(0, 0, 'mem-face-down')
     const paw = this.add.image(0, 0, `art-${PAW_PRINT.key}`)
-    const front = this.add.graphics().setVisible(false)
+    const front = this.add.image(0, 0, 'mem-face-up').setVisible(false)
+    const artBackdrop = this.add.graphics().setVisible(false)
     const art = this.add.image(0, 0, `art-${subjectKey}`).setVisible(false)
-    container.add([shadow, glow, back, paw, front, art])
+    container.add([shadow, glow, back, paw, front, artBackdrop, art])
 
     const card: Card = {
       index,
@@ -411,6 +412,7 @@ export default class MemoryScene extends Phaser.Scene {
       back,
       paw,
       front,
+      artBackdrop,
       art,
       faceUp: false,
       matched: false,
@@ -487,6 +489,7 @@ export default class MemoryScene extends Phaser.Scene {
     card.back.setVisible(!up)
     card.paw.setVisible(!up)
     card.front.setVisible(up)
+    card.artBackdrop.setVisible(up)
     card.art.setVisible(up)
   }
 

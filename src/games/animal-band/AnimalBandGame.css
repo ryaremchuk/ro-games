@@ -6,9 +6,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(180deg, #5f4bb6 0%, #453a94 100%);
+  background: #4b314d url('./art/stage.webp') center / cover no-repeat;
   touch-action: none;
-  --pad-size: clamp(120px, 19vmin, 200px);
+  --pad-size: clamp(76px, 19vmin, 200px);
   --pad-radius: 24px;
 }
 
@@ -24,58 +24,6 @@
   margin-top: -40vmin;
   background: radial-gradient(closest-side, rgba(255, 217, 61, 0.14), rgba(255, 217, 61, 0) 72%);
   z-index: 1;
-}
-
-.curtain {
-  position: absolute;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      rgba(0, 0, 0, 0.1) 0,
-      rgba(0, 0, 0, 0.1) 10px,
-      rgba(255, 255, 255, 0) 10px,
-      rgba(255, 255, 255, 0) 42px
-    ),
-    #e5646e;
-  z-index: 2;
-}
-
-.curtain-top {
-  top: 0;
-  left: 0;
-  right: 0;
-  height: clamp(36px, 7vh, 80px);
-}
-
-/* Scalloped hem hanging off the valance. */
-.curtain-top::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: clamp(14px, 3vh, 26px);
-  background: radial-gradient(circle at 50% 0%, #e5646e 62%, rgba(229, 100, 110, 0) 65%);
-  background-size: calc(100% / 9) 100%;
-}
-
-.curtain-left,
-.curtain-right {
-  top: 0;
-  bottom: 0;
-  width: clamp(26px, 5vw, 70px);
-}
-
-.curtain-left {
-  left: 0;
-  border-radius: 0 26px 26px 0;
-  box-shadow: inset -8px 0 12px rgba(0, 0, 0, 0.18);
-}
-
-.curtain-right {
-  right: 0;
-  border-radius: 26px 0 0 26px;
-  box-shadow: inset 8px 0 12px rgba(0, 0, 0, 0.18);
 }
 
 /* ---------- the band ---------- */
@@ -97,8 +45,10 @@
   padding: 0;
   border-radius: var(--pad-radius);
   box-shadow:
-    0 7px 0 rgba(0, 0, 0, 0.2),
-    0 14px 26px rgba(0, 0, 0, 0.28);
+    0 6px 0 rgba(52, 28, 42, 0.32),
+    0 10px 20px rgba(32, 18, 32, 0.36),
+    inset 0 1px 4px rgba(255, 242, 207, 0.5);
+  background-image: linear-gradient(155deg, rgba(255, 249, 222, 0.27), rgba(79, 38, 44, 0.12));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,15 +60,25 @@
     box-shadow 120ms ease-out;
 }
 
+.pad::before {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  border: 1px dashed rgba(255, 249, 222, 0.64);
+  border-radius: calc(var(--pad-radius) * 0.8);
+  pointer-events: none;
+}
+
 /* Touch-down acknowledgement (<100ms). */
 .pad:active {
   transform: scale(0.94);
 }
 
 .pad-face {
-  font-size: clamp(56px, 10.5vmin, 92px);
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif;
+  width: 70%;
+  height: 70%;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(62, 39, 41, 0.3));
   pointer-events: none;
   /* Pop in when a new performer walks on stage (button remounts per animal). */
   animation: face-in 480ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;

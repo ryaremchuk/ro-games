@@ -10,44 +10,31 @@
   inset: 0;
 }
 
-.home-button {
-  position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  z-index: 1000;
-  width: 56px;
-  height: 56px;
-  border: none;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
-  font-size: 28px;
-  line-height: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.home-button:active {
-  transform: scale(0.92);
-}
-
-/* Standardized level badge — same footprint as the home button, stacked right
-   below it so it never covers game panels at the top center. The dark ink
-   background separates "info" from the white "button". Display only (never a
-   tap target); pops when the level changes (key={level} remounts it). */
+.home-button,
 .level-badge {
   position: absolute;
-  top: calc(max(12px, env(safe-area-inset-top)) + 66px);
   left: max(12px, env(safe-area-inset-left));
   z-index: 1000;
   width: 56px;
   height: 56px;
-  border-radius: 50%;
-  background: rgba(61, 58, 75, 0.82);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+}
+
+.home-button {
+  top: max(12px, env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+}
+
+.home-button img {
+  width: 68%;
+  height: 68%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+/* Keep the badge beneath Home, clear of each game's own panels and controls. */
+.level-badge {
+  top: calc(max(12px, env(safe-area-inset-top)) + 66px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -57,16 +44,14 @@
 }
 
 .level-badge-star {
-  font-size: 13px;
-  line-height: 1;
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
 }
 
 .level-badge-number {
-  font-family: 'Arial Rounded MT Bold', 'Helvetica Neue', system-ui, sans-serif;
-  font-weight: 900;
   font-size: 22px;
   line-height: 1.1;
-  color: #ffffff;
 }
 
 @keyframes level-badge-pop {
@@ -78,5 +63,11 @@
   }
   100% {
     transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level-badge {
+    animation: none;
   }
 }

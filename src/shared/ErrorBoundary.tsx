@@ -1,6 +1,8 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
 import { reloadPage } from './reload'
+import monkey from './art/retry-monkey.webp'
+import retryIcon from './art/retry.webp'
 import './ErrorBoundary.css'
 
 interface ErrorBoundaryProps {
@@ -26,17 +28,15 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
   render() {
     if (!this.state.hasError) return this.props.children
     return (
-      <div className="error-screen">
-        <div className="error-screen-face" aria-hidden>
-          🙈
-        </div>
+      <div className="error-screen linen-surface">
+        <img className="error-screen-face" src={monkey} alt="" />
         <button
           type="button"
-          className="error-screen-reload"
+          className="error-screen-reload felt-button"
           onClick={() => reloadPage()}
           aria-label="Reload"
         >
-          <span aria-hidden>🔄</span>
+          <img src={retryIcon} alt="" />
         </button>
       </div>
     )

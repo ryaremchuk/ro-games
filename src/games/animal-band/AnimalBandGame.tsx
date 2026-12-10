@@ -16,6 +16,12 @@ import {
 import type { BandState, CelebrationTier } from './logic'
 import './AnimalBandGame.css'
 
+const FACES = import.meta.glob<string>('./art/face-*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+})
+
 /** Registry id — also the key the shared progress store files this under. */
 const GAME_ID = 'animal-band'
 
@@ -384,9 +390,6 @@ export default function AnimalBandGame() {
       onPointerDown={handleDecorTap}
     >
       <div className="spotlight" aria-hidden onPointerDown={handleDecorTap} />
-      <div className="curtain curtain-top" aria-hidden onPointerDown={handleDecorTap} />
-      <div className="curtain curtain-left" aria-hidden onPointerDown={handleDecorTap} />
-      <div className="curtain curtain-right" aria-hidden onPointerDown={handleDecorTap} />
 
       <div className="pads">
         {animals.map((animal, pad) => (
@@ -401,9 +404,7 @@ export default function AnimalBandGame() {
             onPointerDown={handlePadTap(pad)}
             aria-label={`${animal.name} drum pad`}
           >
-            <span className="pad-face" aria-hidden>
-              {animal.emoji}
-            </span>
+            <img className="pad-face" src={FACES[`./art/face-${animal.id}.webp`]} alt="" />
           </button>
         ))}
       </div>

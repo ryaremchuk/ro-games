@@ -24,14 +24,14 @@ export default defineConfig({
         short_name: 'Ro Games',
         description: 'Fun games for kids',
         lang: 'en',
-        theme_color: '#5b8def',
-        background_color: '#dff3ff',
+        theme_color: '#f8e7ca',
+        background_color: '#f8e7ca',
         display: 'standalone',
         start_url: BASE,
         scope: BASE,
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,mp3,ogg,wav}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,ico,woff2,mp3,ogg,wav}'],
         // Phaser bundles are large; allow precaching them for offline play.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },

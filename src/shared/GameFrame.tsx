@@ -3,6 +3,8 @@ import type { ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { unlockAudio } from './audio'
 import { setLevelHidden, subscribeLevel, visibleLevel } from './level'
+import homeIcon from './art/home.webp'
+import starIcon from './art/level-star.webp'
 import './GameFrame.css'
 
 interface GameFrameProps {
@@ -55,17 +57,15 @@ export default function GameFrame({ title, gameId, children }: GameFrameProps) {
       </div>
       <button
         type="button"
-        className="home-button"
+        className="home-button felt-button"
         onClick={() => navigate('/')}
         aria-label="Back to home"
       >
-        <span aria-hidden>🏠</span>
+        <img src={homeIcon} alt="" />
       </button>
       {level !== null && (
-        <div key={level} className="level-badge" aria-label={`Level ${level}`}>
-          <span className="level-badge-star" aria-hidden>
-            ⭐
-          </span>
+        <div key={level} className="level-badge felt-level" aria-label={`Level ${level}`}>
+          <img className="level-badge-star" src={starIcon} alt="" />
           <span className="level-badge-number" aria-hidden>
             {level}
           </span>

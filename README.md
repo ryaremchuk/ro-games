@@ -97,6 +97,7 @@ synthesized with the Web Audio API — no sound assets. Cross-session state
 automatically on push to `main`.
 
 - Add a game: see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+- Design art and shared controls: see [Visual style](docs/VISUAL-STYLE.md).
 - Why the key choices: see [`docs/DECISIONS.md`](docs/DECISIONS.md).
 - Guidance for Claude Code: see [`CLAUDE.md`](CLAUDE.md).
 

@@ -14,6 +14,7 @@ import {
   showHint,
 } from './logic'
 import type { Puzzle, SessionState } from './logic'
+import { itemArt } from './art'
 import './OddOneOutGame.css'
 
 /** Registry id — also the key the shared progress store files this under. */
@@ -61,7 +62,7 @@ const CONFETTI_COLORS = ['#FF6B6B', '#FFD93D', '#6BCB77', '#4D96FF', '#FF8FAB', 
 
 interface Sticker {
   key: number
-  emoji: string
+  itemId: string
   name: string
 }
 
@@ -267,7 +268,7 @@ export default function OddOneOutGame() {
       playTone(1319, 130, 'sine', 0.07)
       stickerKeyRef.current += 1
       const key = stickerKeyRef.current
-      setStickers((prev) => [...prev, { key, emoji: item.emoji, name: item.name }])
+      setStickers((prev) => [...prev, { key, itemId: item.id, name: item.name }])
     }, STICKER_AT_MS)
     scheduleFlow(() => {
       const after = registerSolve(sessionRef.current, solved)
@@ -335,7 +336,7 @@ export default function OddOneOutGame() {
   return (
     <div
       ref={roomEl}
-      className={`odd-one-out phase-${phase}`}
+      className={`odd-one-out linen-surface phase-${phase}`}
       role="group"
       aria-label="Odd one out room"
       onPointerDown={handleRoomTap}
@@ -352,7 +353,7 @@ export default function OddOneOutGame() {
             onPointerDown={handleStickerTap}
             aria-label={`${sticker.name} sticker`}
           >
-            <span aria-hidden>{sticker.emoji}</span>
+            <img src={itemArt(sticker.itemId)} alt="" />
           </button>
         ))}
       </div>
@@ -376,7 +377,7 @@ export default function OddOneOutGame() {
               aria-label={item.name}
             >
               <span className="card-face" aria-hidden>
-                {item.emoji}
+                <img src={itemArt(item.id)} alt="" />
               </span>
             </button>
           )

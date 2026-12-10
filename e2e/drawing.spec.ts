@@ -108,9 +108,7 @@ test('drawing: switching grid size files the page and opens a blank one', async 
   await page.screenshot({ path: 'e2e/__screenshots__/drawing-gallery.png' })
 })
 
-test('drawing: a filed drawing survives a reload (the gallery is the fridge door)', async ({
-  page,
-}) => {
+test('drawing: one finished page survives a reload and can be reopened', async ({ page }) => {
   await page.goto('./#/drawing')
   await waitForPad(page)
   await waitSized(page)
@@ -131,7 +129,9 @@ test('drawing: a filed drawing survives a reload (the gallery is the fridge door
   await waitForPad(page)
   await waitSized(page)
   await page.getByRole('button', { name: 'My drawings' }).click()
-  await expect(page.locator('button[aria-label^="Open drawing"]').first()).toBeVisible({
-    timeout: 10_000,
-  })
+  const drawings = page.getByRole('button', { name: /^Open drawing/ })
+  await expect(drawings).toHaveCount(1)
+  await drawings.click()
+  await expect(page.getByRole('dialog', { name: 'My drawings' })).toBeHidden()
+  expect((await waitSized(page)).painted).toBe(2)
 })

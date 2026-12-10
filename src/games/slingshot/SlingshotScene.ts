@@ -31,15 +31,19 @@ import {
 import type { BirdKind, BlockMaterial, BlockSpec, LevelSpec, PiggySpec, PropSpec } from './logic'
 import { getActiveBird, setActiveBird } from './activeBird'
 import { StarDropOverlay } from './StarDropOverlay'
+import { preloadWorkshopArt, workshopTexture } from './workshopArt'
 import { rollStarDropTarget, shouldShowStarDrop } from './starDrop'
 import { editRequested, emitEditorChange, getEditorApi, registerEditorApi } from './editor/bridge'
 import type { AddKind, EditorApi, EditorMode, SelectionKind } from './editor/bridge'
 import { clamp, parseLevelSpec, round3 } from './editor/parse'
 import type { SlingshotTestApi } from './testHook'
 
-// ART SPEC palette.
-const INK = 0x3d3a4b
-const SKY_TOP = 0x8fd0ff
+// The tips and seat are normalized positions on the trimmed frontal fork sprite.
+const FORK_TIPS = { leftX: 0.17, rightX: 0.83, y: 0.1 }
+const FORK_SEAT_Y = 0.15
+const BIRD_ART_SCALE = 1.2
+const AIM_INK = 0x695252
+const AIM_MOON = 0xffe5ad
 const RAINBOW = [0xff6b6b, 0xffa94d, 0xffd93d, 0x6bcb77, 0x4d96ff, 0x9b5de5]
 
 // Physics feel (normalized units; scaled by the resolution unit L at build).
@@ -127,8 +131,11 @@ export default class SlingshotScene extends Phaser.Scene {
   private trampolineById = new Map<number, Phaser.Physics.Matter.Image>()
 
   // Graphics layers.
-  private bgGfx!: Phaser.GameObjects.Graphics
+  private backdrop!: Phaser.GameObjects.Image
+  private tabletop!: Phaser.GameObjects.Image
+  private groundEdge!: Phaser.GameObjects.Graphics
   private bandGfx!: Phaser.GameObjects.Graphics
+  private slingPouch!: Phaser.GameObjects.Image
   private rainbowGfx!: Phaser.GameObjects.Graphics
   private trajDots: Phaser.GameObjects.Image[] = []
 
@@ -192,13 +199,20 @@ export default class SlingshotScene extends Phaser.Scene {
     super('slingshot')
   }
 
+  preload(): void {
+    preloadWorkshopArt(this.load)
+  }
+
   create(): void {
     this.dpr = Math.min(window.devicePixelRatio || 1, 3)
     this.makeStaticTextures()
 
-    this.bgGfx = this.add.graphics().setDepth(0)
+    this.backdrop = this.add.image(0, 0, workshopTexture('forest-day')).setDepth(0)
+    this.tabletop = this.add.image(0, 0, workshopTexture('tabletop')).setOrigin(0).setDepth(1)
+    this.groundEdge = this.add.graphics().setDepth(2)
     this.rainbowGfx = this.add.graphics().setDepth(60)
     this.bandGfx = this.add.graphics().setDepth(24)
+    this.slingPouch = this.add.image(0, 0, workshopTexture('pouch')).setDepth(27).setVisible(false)
     this.buildParticles()
     this.buildTrajectory()
     this.wireInput()
@@ -326,6 +340,7 @@ export default class SlingshotScene extends Phaser.Scene {
     // and orphan/duplicate the overlay). Just re-cover the resized screen and
     // re-center the overlay; the level rebuilds when it finishes.
     if (this.starDrop) {
+      this.drawBackground()
       this.starDrop.relayout()
       return
     }
@@ -361,40 +376,49 @@ export default class SlingshotScene extends Phaser.Scene {
   // ─── Static (size-independent) textures ────────────────────────────────────
 
   private makeStaticTextures(): void {
-    this.emojiTexture('sl-zzz', '💤', 34)
-    this.emojiTexture('sl-balloon', '🎈', 64)
-
-    this.graphicsTexture('sl-dot', 20, 20, (g) => {
-      g.fillStyle(INK, 0.5)
-      g.fillCircle(this.px(6), this.px(6), this.px(5))
+    this.graphicsTexture('sl-zzz', 31, 25, (g) => {
+      const z = (x: number, y: number, width: number) => {
+        g.beginPath()
+        g.moveTo(this.px(x), this.px(y))
+        g.lineTo(this.px(x + width), this.px(y))
+        g.lineTo(this.px(x), this.px(y + width))
+        g.lineTo(this.px(x + width), this.px(y + width))
+        g.strokePath()
+      }
+      g.lineStyle(this.px(1.8), 0xfff0d6)
+      z(2, 18, 4)
+      z(9, 10, 6)
+      z(18, 2, 9)
     })
-    this.graphicsTexture('sl-spark', 20, 20, (g) => {
-      g.fillStyle(0xffffff, 1)
-      g.fillCircle(this.px(5), this.px(5), this.px(5))
+    this.graphicsTexture('sl-dot', 12, 12, (g) => {
+      g.fillStyle(0xffffff)
+      g.fillCircle(this.px(6), this.px(6), this.px(3.7))
+    })
+    this.graphicsTexture('sl-spark', 16, 16, (g) => {
+      g.fillStyle(0xffffff)
+      g.fillPoints(
+        [
+          [8, 1],
+          [10, 6],
+          [15, 8],
+          [10, 10],
+          [8, 15],
+          [6, 10],
+          [1, 8],
+          [6, 6],
+        ].map(([x, y]) => new Phaser.Math.Vector2(this.px(x), this.px(y))),
+        true,
+      )
     })
     this.graphicsTexture('sl-confetti', 18, 12, (g) => {
-      g.fillStyle(0xffffff, 1)
-      g.fillRoundedRect(0, 0, this.px(14), this.px(9), this.px(2))
+      g.fillStyle(0xffffff)
+      g.fillRoundedRect(this.px(2), this.px(2), this.px(14), this.px(8), this.px(3))
     })
     this.graphicsTexture('sl-dust', 30, 30, (g) => {
-      g.fillStyle(0xffffff, 0.5)
-      g.fillCircle(this.px(9), this.px(9), this.px(9))
+      g.fillStyle(0xffffff, 0.45)
+      g.fillCircle(this.px(12), this.px(14), this.px(8))
+      g.fillCircle(this.px(20), this.px(16), this.px(5))
     })
-  }
-
-  private emojiTexture(key: string, emoji: string, cssSize: number): void {
-    if (this.textures.exists(key)) return
-    const fontPx = Math.round(cssSize * this.dpr)
-    const pad = Math.ceil(fontPx * 0.25)
-    const side = fontPx + pad * 2
-    const tex = this.textures.createCanvas(key, side, side)
-    if (!tex) return
-    const ctx = tex.getContext()
-    ctx.font = `${fontPx}px "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(emoji, side / 2, side / 2 + fontPx * 0.03)
-    tex.refresh()
   }
 
   private graphicsTexture(
@@ -410,286 +434,97 @@ export default class SlingshotScene extends Phaser.Scene {
     g.destroy()
   }
 
-  // ─── Dynamic (L-scaled) textures ───────────────────────────────────────────
+  // Matter derives rectangle dimensions from the texture frame. Bake the art at
+  // the level's physical dimensions so a new asset never changes collisions.
+  private sizedArt(
+    name: string,
+    width: number,
+    height: number,
+    fit: 'contain' | 'fill' | 'grounded',
+    face?: 'sleep' | 'surprise',
+  ): string {
+    const w = Math.ceil(width)
+    const h = Math.ceil(height)
+    const key = `sl-sized-${name}-${w}x${h}${face ? `-${face}` : ''}`
+    if (this.textures.exists(key)) return key
 
-  private dyn(
-    key: string,
-    wPx: number,
-    hPx: number,
-    draw: (g: Phaser.GameObjects.Graphics) => void,
-  ): void {
-    if (this.textures.exists(key)) return
-    const g = this.add.graphics()
-    draw(g)
-    g.generateTexture(key, Math.ceil(wPx), Math.ceil(hPx))
-    g.destroy()
+    const source = this.textures.get(workshopTexture(name)).getSourceImage()
+    if (!(source instanceof HTMLImageElement) && !(source instanceof HTMLCanvasElement)) {
+      throw new Error(`Cannot draw Slingshot Birds artwork ${name}`)
+    }
+    const texture = this.textures.createCanvas(key, w, h)
+    if (!texture) throw new Error(`Cannot create Slingshot Birds texture ${key}`)
+    const ctx = texture.getContext()
+    const scale = Math.min(w / source.width, h / source.height)
+    const imageW = fit === 'fill' ? w : source.width * scale
+    const imageH = fit === 'fill' ? h : source.height * scale
+    // The pig's painted feet rest at the lower edge of its circular collider.
+    const y = fit === 'grounded' ? h * 0.95 - imageH : (h - imageH) / 2
+    ctx.drawImage(source, (w - imageW) / 2, y, imageW, imageH)
+    if (face) this.drawBlockFace(ctx, width, height, face === 'surprise')
+    texture.refresh()
     this.dynTextureKeys.add(key)
+    return key
   }
 
   private clearDynTextures(): void {
-    for (const key of this.dynTextureKeys) {
-      if (this.textures.exists(key)) this.textures.remove(key)
-    }
+    for (const key of this.dynTextureKeys) this.textures.remove(key)
     this.dynTextureKeys.clear()
   }
 
-  private blockTextureKey(material: BlockMaterial, wPx: number, hPx: number, oh: boolean): string {
-    const key = `sl-blk-${material}-${Math.round(wPx)}x${Math.round(hPx)}-${oh ? 'oh' : 'z'}`
-    this.dyn(key, wPx, hPx, (g) => {
-      const base = MATERIALS[material].color
-      const r = Math.min(wPx, hPx) * 0.18
-      g.fillStyle(base, material === 'ice' ? 0.82 : 1)
-      g.fillRoundedRect(0, 0, wPx, hPx, r)
-      // Texture: wood grain, stone speckles, ice highlight.
-      if (material === 'wood') {
-        g.lineStyle(Math.max(1, wPx * 0.02), this.shade(base, 0.85), 0.7)
-        for (let i = 1; i <= 2; i++) {
-          g.beginPath()
-          g.moveTo(wPx * 0.15, (hPx * i) / 3)
-          g.lineTo(wPx * 0.85, (hPx * i) / 3)
-          g.strokePath()
-        }
-      } else if (material === 'stone') {
-        g.fillStyle(this.shade(base, 1.25), 0.8)
-        for (let i = 0; i < 5; i++) {
-          g.fillCircle(
-            wPx * (0.2 + 0.15 * i),
-            hPx * (0.3 + 0.12 * (i % 3)),
-            Math.max(1, wPx * 0.04),
-          )
-        }
-      } else {
-        g.fillStyle(0xffffff, 0.4)
-        g.fillRoundedRect(wPx * 0.12, hPx * 0.1, wPx * 0.28, hPx * 0.5, r * 0.6)
-      }
-      this.drawBlockFace(g, wPx, hPx, oh)
-    })
-    return key
+  private blockTextureKey(
+    material: BlockMaterial,
+    w: number,
+    h: number,
+    surprise: boolean,
+  ): string {
+    return this.sizedArt(`block-${material}`, w, h, 'fill', surprise ? 'surprise' : 'sleep')
   }
 
   private drawBlockFace(
-    g: Phaser.GameObjects.Graphics,
-    wPx: number,
-    hPx: number,
-    oh: boolean,
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    surprise: boolean,
   ): void {
-    const cx = wPx / 2
-    const cy = hPx * 0.5
-    const eye = Math.max(1.5, wPx * 0.05)
-    const dx = wPx * 0.16
-    g.fillStyle(INK, 0.9)
-    if (oh) {
-      // Surprised: round open eyes + O mouth.
-      g.fillCircle(cx - dx, cy - hPx * 0.08, eye)
-      g.fillCircle(cx + dx, cy - hPx * 0.08, eye)
-      g.strokeCircle(cx, cy + hPx * 0.16, wPx * 0.1)
-      g.lineStyle(Math.max(1.5, wPx * 0.03), INK, 0.9)
-      g.strokeCircle(cx, cy + hPx * 0.16, wPx * 0.1)
-    } else {
-      // Sleepy: two calm closed-eye arcs + tiny smile.
-      g.lineStyle(Math.max(1.5, wPx * 0.03), INK, 0.85)
-      g.beginPath()
-      g.arc(cx - dx, cy - hPx * 0.05, wPx * 0.07, 0.15 * Math.PI, 0.85 * Math.PI)
-      g.strokePath()
-      g.beginPath()
-      g.arc(cx + dx, cy - hPx * 0.05, wPx * 0.07, 0.15 * Math.PI, 0.85 * Math.PI)
-      g.strokePath()
-      g.beginPath()
-      g.arc(cx, cy + hPx * 0.12, wPx * 0.09, 0.1 * Math.PI, 0.9 * Math.PI)
-      g.strokePath()
+    const size = Math.min(w, h)
+    const x = w * 0.5
+    const y = h * 0.49
+    const gap = size * 0.17
+    const eyeSize = size * 0.061
+    ctx.strokeStyle = '#49302a'
+    ctx.fillStyle = '#49302a'
+    ctx.lineWidth = Math.max(1, size * 0.041)
+    ctx.lineCap = 'round'
+    for (const eyeX of [x - gap, x + gap]) {
+      ctx.beginPath()
+      ctx.arc(
+        eyeX,
+        y,
+        eyeSize,
+        surprise ? 0 : 0.14 * Math.PI,
+        surprise ? 2 * Math.PI : 0.86 * Math.PI,
+      )
+      if (surprise) ctx.fill()
+      else ctx.stroke()
     }
+    ctx.beginPath()
+    ctx.arc(
+      x,
+      y + size * 0.157,
+      size * 0.083,
+      surprise ? 0 : 0.14 * Math.PI,
+      surprise ? 2 * Math.PI : 0.86 * Math.PI,
+    )
+    ctx.stroke()
   }
 
   private birdTexture(kind: BirdKind, rPx: number): string {
-    // Key is kind + rounded radius, so a kind rendered at two sizes (or two
-    // kinds at one size) never collide — no stale-texture reuse.
-    const key = `sl-bird-${kind}-${Math.round(rPx)}`
-    const d = rPx * 2
-    this.dyn(key, d, d, (g) => {
-      const { color } = BIRDS[kind]
-      const ex = rPx * 0.32
-      const ey = rPx * 0.78
-      // Crest / tuft on the crown, drawn first so the head overlaps its base and
-      // only the spikes poke out. blue: one jaunty feather; red: a small spiky
-      // crest; yellow: a big one. green/purple have a plain crown.
-      if (kind === 'blue') this.drawBirdCrest(g, color, rPx, 1, rPx * 0.42, rPx * 0.14)
-      else if (kind === 'red') this.drawBirdCrest(g, color, rPx, 2, rPx * 0.34, rPx * 0.12)
-      else if (kind === 'yellow') this.drawBirdCrest(g, color, rPx, 3, rPx * 0.5, rPx * 0.15)
-
-      g.fillStyle(this.shade(color, 0.9), 1)
-      g.fillEllipse(rPx, rPx * 1.5, rPx * 0.5, rPx * 0.35) // shadow belly
-      g.fillStyle(color, 1)
-      g.fillCircle(rPx, rPx, rPx * 0.92)
-      // Feet.
-      g.lineStyle(Math.max(2, rPx * 0.08), 0xffa94d, 1)
-      g.beginPath()
-      g.moveTo(rPx * 0.7, rPx * 1.8)
-      g.lineTo(rPx * 0.7, rPx * 1.95)
-      g.moveTo(rPx * 1.3, rPx * 1.8)
-      g.lineTo(rPx * 1.3, rPx * 1.95)
-      g.strokePath()
-      // Eyes (big white with ink pupil).
-      g.fillStyle(0xffffff, 1)
-      g.fillCircle(rPx - ex, ey, rPx * 0.26)
-      g.fillCircle(rPx + ex, ey, rPx * 0.26)
-      g.fillStyle(INK, 1)
-      g.fillCircle(rPx - ex + rPx * 0.06, ey, rPx * 0.12)
-      g.fillCircle(rPx + ex + rPx * 0.06, ey, rPx * 0.12)
-      // Beak — orange on the yellow bird (a yellow beak would vanish on it).
-      g.fillStyle(kind === 'yellow' ? 0xff922b : 0xffd93d, 1)
-      g.fillTriangle(rPx - rPx * 0.14, rPx * 1.05, rPx + rPx * 0.14, rPx * 1.05, rPx, rPx * 1.28)
-      // Brows: green/blue none, purple bushy, red angry (steep V), yellow biggest.
-      this.drawBirdBrows(g, kind, rPx, ex, ey)
-    })
-    return key
-  }
-
-  /** Spiky crown feathers of a bird, in a darker shade of its body color. */
-  private drawBirdCrest(
-    g: Phaser.GameObjects.Graphics,
-    color: number,
-    rPx: number,
-    spikes: number,
-    len: number,
-    halfW: number,
-  ): void {
-    g.fillStyle(this.shade(color, 0.78), 1)
-    const baseY = rPx * 0.14
-    for (let i = 0; i < spikes; i++) {
-      const cx = rPx + (spikes === 1 ? 0 : (i - (spikes - 1) / 2) * halfW * 1.3)
-      g.fillTriangle(cx - halfW, baseY, cx + halfW, baseY, cx + halfW * 0.2, baseY - len)
-    }
-  }
-
-  /** Per-kind ink brows conveying personality (none / bushy / angry / biggest). */
-  private drawBirdBrows(
-    g: Phaser.GameObjects.Graphics,
-    kind: BirdKind,
-    rPx: number,
-    ex: number,
-    ey: number,
-  ): void {
-    if (kind === 'green' || kind === 'blue') return
-    const bushy = kind === 'purple' || kind === 'yellow'
-    const weight = kind === 'yellow' ? 0.12 : bushy ? 0.09 : 0.07
-    g.lineStyle(Math.max(2, rPx * weight), INK, 1)
-    g.beginPath()
-    if (bushy) {
-      // Heavy, mildly stern brow: outer-high to inner-low.
-      g.moveTo(rPx - ex - rPx * 0.24, ey - rPx * 0.36)
-      g.lineTo(rPx - ex + rPx * 0.16, ey - rPx * 0.2)
-      g.moveTo(rPx + ex + rPx * 0.24, ey - rPx * 0.36)
-      g.lineTo(rPx + ex - rPx * 0.16, ey - rPx * 0.2)
-    } else {
-      // Angry: steeper V — inner ends dive toward the beak.
-      g.moveTo(rPx - ex - rPx * 0.22, ey - rPx * 0.42)
-      g.lineTo(rPx - ex + rPx * 0.18, ey - rPx * 0.14)
-      g.moveTo(rPx + ex + rPx * 0.22, ey - rPx * 0.42)
-      g.lineTo(rPx + ex - rPx * 0.18, ey - rPx * 0.14)
-    }
-    g.strokePath()
+    return this.sizedArt(`bird-${kind}`, rPx * 2, rPx * 2, 'contain')
   }
 
   private piggyTexture(awake: boolean, rPx: number): string {
-    const key = `sl-piggy-${awake ? 'awake' : 'asleep'}-${Math.round(rPx)}`
-    const d = rPx * 2
-    this.dyn(key, d, d, (g) => {
-      g.fillStyle(PIGGY.color, 1)
-      g.fillCircle(rPx, rPx, rPx * 0.94)
-      g.fillStyle(this.shade(PIGGY.color, 0.9), 1)
-      g.fillEllipse(rPx, rPx * 1.2, rPx * 0.5, rPx * 0.36) // snout
-      g.fillStyle(INK, 0.8)
-      g.fillCircle(rPx - rPx * 0.14, rPx * 1.2, rPx * 0.07)
-      g.fillCircle(rPx + rPx * 0.14, rPx * 1.2, rPx * 0.07)
-      // Ears.
-      g.fillStyle(PIGGY.color, 1)
-      g.fillTriangle(rPx * 0.4, rPx * 0.4, rPx * 0.75, rPx * 0.3, rPx * 0.55, rPx * 0.72)
-      g.fillTriangle(rPx * 1.6, rPx * 0.4, rPx * 1.25, rPx * 0.3, rPx * 1.45, rPx * 0.72)
-      const ey = rPx * 0.82
-      const ex = rPx * 0.34
-      if (awake) {
-        g.fillStyle(0xffffff, 1)
-        g.fillCircle(rPx - ex, ey, rPx * 0.16)
-        g.fillCircle(rPx + ex, ey, rPx * 0.16)
-        g.fillStyle(INK, 1)
-        g.fillCircle(rPx - ex, ey, rPx * 0.08)
-        g.fillCircle(rPx + ex, ey, rPx * 0.08)
-      } else {
-        g.lineStyle(Math.max(1.5, rPx * 0.06), INK, 0.85)
-        for (const sx of [-ex, ex]) {
-          g.beginPath()
-          g.arc(rPx + sx, ey, rPx * 0.14, 0.12 * Math.PI, 0.88 * Math.PI)
-          g.strokePath()
-        }
-      }
-    })
-    return key
-  }
-
-  private ballTexture(rPx: number): string {
-    const key = `sl-ball-${Math.round(rPx)}`
-    const d = rPx * 2
-    this.dyn(key, d, d, (g) => {
-      g.fillStyle(BALL.color, 1)
-      g.fillCircle(rPx, rPx, rPx * 0.96)
-      g.fillStyle(0xffffff, 0.85)
-      // Simple 5-point star.
-      const star: Phaser.Math.Vector2[] = []
-      for (let i = 0; i < 10; i++) {
-        const a = (i / 10) * Math.PI * 2 - Math.PI / 2
-        const rad = i % 2 === 0 ? rPx * 0.5 : rPx * 0.22
-        star.push(new Phaser.Math.Vector2(rPx + Math.cos(a) * rad, rPx + Math.sin(a) * rad))
-      }
-      g.fillPoints(star, true)
-      g.fillStyle(0xffffff, 0.35)
-      g.fillCircle(rPx * 0.6, rPx * 0.6, rPx * 0.22)
-    })
-    return key
-  }
-
-  private trampolineTexture(wPx: number): string {
-    const hPx = wPx * 0.7
-    const key = `sl-tramp-${Math.round(wPx)}`
-    this.dyn(key, wPx, hPx, (g) => {
-      g.fillStyle(this.shade(TRAMPOLINE.color, 0.85), 1)
-      g.fillRoundedRect(wPx * 0.35, hPx * 0.45, wPx * 0.3, hPx * 0.55, wPx * 0.06) // stalk
-      g.fillStyle(TRAMPOLINE.color, 1)
-      g.fillEllipse(wPx * 0.5, hPx * 0.4, wPx, hPx * 0.75)
-      g.fillStyle(0xffffff, 0.6)
-      g.fillCircle(wPx * 0.32, hPx * 0.3, wPx * 0.06)
-      g.fillCircle(wPx * 0.62, hPx * 0.24, wPx * 0.05)
-    })
-    return key
-  }
-
-  private plankTexture(wPx: number, hPx: number): string {
-    const key = `sl-plank-${Math.round(wPx)}x${Math.round(hPx)}`
-    this.dyn(key, wPx, hPx, (g) => {
-      g.fillStyle(MATERIALS.wood.color, 1)
-      g.fillRoundedRect(0, 0, wPx, hPx, hPx * 0.4)
-      g.fillStyle(0x9b5de5, 1)
-      g.fillCircle(wPx / 2, hPx / 2, hPx * 0.4) // pivot cap
-    })
-    return key
-  }
-
-  private postTexture(wPx: number, hPx: number): string {
-    const key = `sl-post-${Math.round(wPx)}x${Math.round(hPx)}`
-    this.dyn(key, wPx, hPx, (g) => {
-      const arm = wPx * 0.22
-      g.fillStyle(this.shade(MATERIALS.wood.color, 0.8), 1)
-      g.fillRoundedRect(wPx / 2 - arm / 2, hPx * 0.3, arm, hPx * 0.7, arm * 0.4) // trunk
-      g.fillRoundedRect(wPx * 0.1, 0, arm, hPx * 0.5, arm * 0.4) // left fork
-      g.fillRoundedRect(wPx * 0.9 - arm, 0, arm, hPx * 0.5, arm * 0.4) // right fork
-    })
-    return key
-  }
-
-  private shade(color: number, factor: number): number {
-    const r = Math.min(255, Math.round(((color >> 16) & 0xff) * factor))
-    const g = Math.min(255, Math.round(((color >> 8) & 0xff) * factor))
-    const b = Math.min(255, Math.round((color & 0xff) * factor))
-    return (r << 16) | (g << 8) | b
+    return this.sizedArt(awake ? 'pig-awake' : 'pig-asleep', rPx * 2.32, rPx * 2, 'grounded')
   }
 
   // ─── Particles / trajectory ────────────────────────────────────────────────
@@ -798,7 +633,9 @@ export default class SlingshotScene extends Phaser.Scene {
     this.aiming = false
     this.selected = null
     this.hideTrajectory()
-    this.bandGfx?.clear()
+    this.clearSlingBands()
+    this.bandGfx.setAlpha(1)
+    this.slingPouch.setAlpha(1)
     this.rainbowGfx?.clear()
 
     for (const c of this.constraints) this.matter.world.removeConstraint(c)
@@ -860,31 +697,23 @@ export default class SlingshotScene extends Phaser.Scene {
   private drawBackground(): void {
     const w = this.scale.width
     const h = this.scale.height
-    this.bgGfx.clear()
-    if (this.spec.theme === 'moon') {
-      this.bgGfx.fillGradientStyle(0x141326, 0x141326, 0x2a2740, 0x2a2740, 1)
-      this.bgGfx.fillRect(0, 0, w, h)
-      // Procedural stars (seeded so they don't twinkle-jump on rebuild).
-      const rng = mulberry32(this.level * 97 + 7)
-      this.bgGfx.fillStyle(0xffffff, 0.9)
-      for (let i = 0; i < 60; i++) {
-        this.bgGfx.fillCircle(rng() * w, rng() * h * 0.8, this.px(1 + rng() * 1.6))
-      }
-    } else {
-      this.bgGfx.fillGradientStyle(SKY_TOP, SKY_TOP, 0xdff3ff, 0xdff3ff, 1)
-      this.bgGfx.fillRect(0, 0, w, h)
-      // Soft hills behind the ground line.
-      const gy = this.toY(GROUND_Y)
-      this.bgGfx.fillStyle(0xbfe8c8, 1)
-      this.bgGfx.fillEllipse(w * 0.3, gy + this.sz(0.1), w * 0.9, this.sz(0.4))
-      this.bgGfx.fillEllipse(w * 0.8, gy + this.sz(0.1), w * 0.8, this.sz(0.32))
-    }
-    // Ground strip.
-    const groundY = this.toY(GROUND_Y)
-    this.bgGfx.fillStyle(this.spec.theme === 'moon' ? 0x3b3a55 : 0x8fd6a0, 1)
-    this.bgGfx.fillRect(0, groundY, w, h - groundY)
-    this.bgGfx.fillStyle(this.spec.theme === 'moon' ? 0x4a4968 : 0x7ac48c, 1)
-    this.bgGfx.fillRect(0, groundY, w, this.sz(0.012))
+    const unit = Math.min(w, h)
+    const ground = h - unit * (1 - GROUND_Y)
+    const night = this.spec.theme === 'moon'
+    this.backdrop.setTexture(workshopTexture(night ? 'forest-night' : 'forest-day'))
+    // Favor the canopy and moon when cropping for a wide screen. The table
+    // stays anchored to Matter's ground in every orientation.
+    const scale = Math.max(w / this.backdrop.width, ground / this.backdrop.height)
+    const verticalCrop = this.backdrop.height * scale - ground
+    this.backdrop.setPosition(w / 2, ground / 2 + verticalCrop * 0.22).setScale(scale)
+    this.tabletop.setPosition(0, ground).setDisplaySize(w, h - ground)
+    this.tabletop.setTint(night ? 0xb7a6ce : 0xffffff)
+    this.groundEdge.clear()
+    this.groundEdge.fillStyle(night ? 0xd7b99f : 0xffdaa1)
+    this.groundEdge.fillRect(0, ground, w, unit * 0.009)
+    this.groundEdge.fillStyle(night ? 0x503751 : 0x8e542c, 0.32)
+    this.groundEdge.fillRect(0, ground + unit * 0.009, w, unit * 0.004)
+    for (const dot of this.trajDots) dot.setTint(night ? AIM_MOON : AIM_INK)
   }
 
   private buildBounds(): void {
@@ -915,13 +744,14 @@ export default class SlingshotScene extends Phaser.Scene {
   private buildSling(): void {
     this.forkX = this.toX(SLING.x)
     this.forkY = this.toY(SLING.y)
-    const postW = this.sz(0.11)
-    const postH = this.toY(GROUND_Y) - this.forkY + this.sz(0.02)
-    const key = this.postTexture(postW, postH)
-    this.slingPost = this.add
-      .image(this.forkX, this.forkY + postH / 2 - this.sz(0.02), key)
+    const ground = this.toY(GROUND_Y)
+    const height = (ground - this.forkY) / (1 - FORK_SEAT_Y)
+    const post = this.add
+      .image(this.forkX, ground, workshopTexture('slingshot'))
+      .setOrigin(0.5, 1)
       .setDepth(22)
-      .setOrigin(0.5, 0.5)
+    post.setScale(height / post.height)
+    this.slingPost = post
   }
 
   private buildStructures(): void {
@@ -1016,7 +846,7 @@ export default class SlingshotScene extends Phaser.Scene {
 
   private addTrampoline(prop: PropSpec): void {
     const wPx = this.sz(prop.w ?? 0.12)
-    const key = this.trampolineTexture(wPx)
+    const key = this.sizedArt('trampoline', wPx, wPx * 0.7, 'contain')
     const frame = this.textures.getFrame(key)
     const img = this.matter.add
       .image(this.toX(prop.x), this.toY(prop.y) - frame.height * 0.35, key, undefined, {
@@ -1040,7 +870,7 @@ export default class SlingshotScene extends Phaser.Scene {
 
   private addBall(prop: PropSpec): void {
     const rPx = this.sz(prop.r ?? BALL.radius)
-    const key = this.ballTexture(rPx)
+    const key = this.sizedArt('ball', rPx * 2, rPx * 2, 'contain')
     const img = this.matter.add.image(this.toX(prop.x), this.toY(prop.y), key, undefined, {
       label: 'ball',
     })
@@ -1054,7 +884,7 @@ export default class SlingshotScene extends Phaser.Scene {
   private addSeesaw(prop: PropSpec): void {
     const wPx = this.sz(prop.w ?? 0.22)
     const hPx = this.sz(prop.h ?? 0.026)
-    const key = this.plankTexture(wPx, hPx)
+    const key = this.sizedArt('seesaw', wPx, hPx, 'fill')
     const pivotX = this.toX(prop.x)
     const pivotY = this.toY(prop.y)
     const img = this.matter.add.image(pivotX, pivotY, key, undefined, {
@@ -1123,7 +953,7 @@ export default class SlingshotScene extends Phaser.Scene {
   private loadBird(kind: BirdKind): void {
     const bird = BIRDS[kind]
     const rPx = this.sz(BIRD_RADIUS) * bird.radiusScale
-    const key = this.birdTexture(kind, rPx)
+    const key = this.birdTexture(kind, rPx * BIRD_ART_SCALE)
     // Invisible physics body — never scaled, so squash/stretch can't deform it.
     const body = this.matter.add.image(this.forkX, this.forkY, key, undefined, { label: 'bird' })
     body.setCircle(rPx * 0.88, { label: 'bird' })
@@ -1308,7 +1138,7 @@ export default class SlingshotScene extends Phaser.Scene {
     this.flightTime = 0
     this.settleTime = 0
     this.freedThisFlight = false
-    this.bandGfx.clear()
+    this.clearSlingBands()
     // Whoosh: descending sweep + chirp. Bigger, heavier birds launch deeper —
     // pitch is the inverse of the size scale (1.0→1.0, 1.8→~0.55).
     const p = 1 / BIRDS[this.bird.kind].radiusScale
@@ -1326,20 +1156,45 @@ export default class SlingshotScene extends Phaser.Scene {
     })
   }
 
-  private drawBand(pocketX: number, pocketY: number): void {
+  private clearSlingBands(): void {
     this.bandGfx.clear()
-    this.bandGfx.lineStyle(this.sz(0.012), INK, 1)
-    const tip = this.sz(0.035)
-    for (const sx of [-tip, tip]) {
-      this.bandGfx.beginPath()
-      this.bandGfx.moveTo(this.forkX + sx, this.forkY - this.sz(0.02))
-      this.bandGfx.lineTo(pocketX, pocketY)
-      this.bandGfx.strokePath()
+    this.slingPouch.setVisible(false)
+  }
+
+  private drawBand(pocketX: number, pocketY: number): void {
+    this.clearSlingBands()
+    const post = this.slingPost
+    const bird = this.bird
+    if (!post || !bird) return
+    const left = post.x - post.displayWidth / 2
+    const tipY = post.y - post.displayHeight * (1 - FORK_TIPS.y)
+    const r = this.sz(BIRD_RADIUS) * BIRDS[bird.kind].radiusScale * BIRD_ART_SCALE
+    const seam = Math.max(this.px(1), this.sz(0.0025))
+    const cupY = pocketY + r * 0.61
+
+    // Attach both bands to the drawn leather cuffs. The band layer sits
+    // behind the bird; the separate pouch cups the lower feathers in front.
+    for (const [tip, side] of [
+      [FORK_TIPS.leftX, -1],
+      [FORK_TIPS.rightX, 1],
+    ]) {
+      const tipX = left + post.displayWidth * tip
+      const endX = pocketX + side * r * 0.86
+      const endY = cupY - r * 0.24
+      this.bandGfx.lineStyle(this.sz(0.009), side < 0 ? 0x71422c : 0x8b5636)
+      this.bandGfx.lineBetween(tipX, tipY, endX, endY)
+      this.bandGfx.lineStyle(seam, 0xc38a5b, 0.85)
+      this.bandGfx.lineBetween(tipX, tipY - seam, endX, endY - seam)
     }
+
+    this.slingPouch
+      .setPosition(pocketX, cupY)
+      .setDisplaySize(r * 1.94, r * 0.78)
+      .setVisible(true)
   }
 
   private relaxBand(): void {
-    this.drawBand(this.forkX, this.forkY)
+    if (this.bird?.state === 'loaded') this.drawBand(this.bird.skin.x, this.bird.skin.y)
   }
 
   private drawTrajectory(x0: number, y0: number, v: { x: number; y: number }): void {
@@ -1350,7 +1205,7 @@ export default class SlingshotScene extends Phaser.Scene {
       const py = y0 + v.y * t + 0.5 * g * t * t
       const dot = this.trajDots[i]
       dot.setPosition(px, py).setVisible(true)
-      dot.setAlpha(1 - i / TRAJECTORY_DOTS)
+      dot.setAlpha(0.82 * (1 - i / TRAJECTORY_DOTS))
       dot.setScale(1 - (i / TRAJECTORY_DOTS) * 0.5)
     }
   }
@@ -1456,8 +1311,9 @@ export default class SlingshotScene extends Phaser.Scene {
 
     // Float away on a balloon with a happy spin.
     const balloon = this.add
-      .image(piggy.img.x, piggy.img.y - piggy.rPx * 2.4, 'sl-balloon')
+      .image(piggy.img.x, piggy.img.y - piggy.rPx * 1.85, workshopTexture('balloon'))
       .setDepth(30)
+    balloon.setScale((piggy.rPx * 2.48) / balloon.height)
     this.freedBalloons.push(balloon)
     const driftX = piggy.img.x + this.sz((Math.random() - 0.5) * 0.1)
     this.tweens.add({
@@ -1627,9 +1483,10 @@ export default class SlingshotScene extends Phaser.Scene {
         duration: 320,
         yoyo: true,
         ease: 'Quad.easeOut',
+        onUpdate: () => this.relaxBand(),
       })
       this.tweens.add({
-        targets: this.bandGfx,
+        targets: [this.bandGfx, this.slingPouch],
         alpha: { from: 1, to: 0.4 },
         duration: 160,
         yoyo: true,

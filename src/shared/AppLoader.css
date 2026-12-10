@@ -4,10 +4,19 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: #dff3ff;
-  /* Stay invisible for 400ms: instant loads unmount this before it appears. */
+  /* Keep fast starts from flashing a loading screen. */
   opacity: 0;
   animation: app-loader-appear 250ms ease-out 400ms forwards;
+}
+
+#boot-loader {
+  transition: opacity 250ms ease-out;
+}
+
+#boot-loader.boot-loader-done {
+  animation: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 @keyframes app-loader-appear {
@@ -17,22 +26,25 @@
 }
 
 .app-loader-track {
-  width: min(60vw, 320px);
-  height: 16px;
+  width: min(58vw, 320px);
+  height: 18px;
+  padding: 2px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.08);
+  background: #d8bc98;
+  box-shadow:
+    inset 0 2px 5px rgba(101, 72, 46, 0.4),
+    0 1px 0 #fff5dd;
   overflow: hidden;
 }
 
 .app-loader-fill {
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #4d96ff, #4ecdc4, #6bcb77);
+  background: linear-gradient(180deg, #b1dfb2, #75a58c);
+  box-shadow: inset 0 1px 2px #f1f9da;
   transform-origin: left center;
   transform: scaleX(0);
-  /* No real download progress available — trickle fast then slow and hold
-     near the end until the chunk resolves and Suspense swaps us out. */
+  /* Chunk loading exposes no byte progress. Ease toward the end until mounted. */
   animation: app-loader-fill 8s ease-out 400ms forwards;
 }
 
@@ -48,5 +60,20 @@
   }
   100% {
     transform: scaleX(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-loader {
+    animation-duration: 1ms;
+  }
+
+  #boot-loader {
+    transition: none;
+  }
+
+  .app-loader-fill {
+    animation: none;
+    transform: scaleX(0.55);
   }
 }

@@ -25,24 +25,16 @@
  *
  * No-fail rules: nothing is ever lost (a non-blank page is filed to the gallery
  * on done, on clear, and on unmount), there is no wrong pixel and no score, and
- * undo is never greyed into uselessness — an empty stack is simply inert.
+ * an empty undo stack is simply inert.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { playTone } from '../audio'
 import { PALETTE, PAPER, PAPER_HEX, SWATCHES } from './palette'
-import {
-  DEFAULT_GRID_SIZE,
-  cloneGrid,
-  createGrid,
-  isBlank,
-  linePoints,
-  paintCell,
-  revertEdits,
-} from './grid'
+import { DEFAULT_GRID_SIZE, createGrid, isBlank, linePoints, paintCell, revertEdits } from './grid'
 import type { CellEdit, Grid, GridSize } from './grid'
-import { gridToDrawing, saveDrawing } from './artStore'
+import { drawingToGrid, gridToDrawing, saveDrawing } from './artStore'
 import type { Drawing, DrawingRole } from './artStore'
 import { cellFromPoint, cellSize, padLayout } from './layout'
 import type { PadLayout } from './layout'
@@ -60,6 +52,25 @@ const TICK_THROTTLE_MS = 40
  */
 const DEFAULT_DONE_LABEL = '✓'
 
+// Display order only. The bitmap, gallery and food commissions keep their palette indices.
+const STUDIO_SWATCHES = [
+  3,
+  4,
+  5,
+  6,
+  14, // warm
+  7,
+  8,
+  10,
+  9,
+  11, // cool
+  2,
+  15,
+  12,
+  13,
+  1, // neutrals
+]
+
 export interface PixelPadProps {
   /** Grid resolution. 16 is the only size comfortable on every device. */
   size?: GridSize
@@ -74,34 +85,16 @@ export interface PixelPadProps {
   role?: DrawingRole
   tag?: string
   /** Start from an existing drawing (re-opening one from the gallery). */
-  initial?: Grid
+  initial?: Drawing
   /**
    * Handed the filed drawing, or null when the page was left blank. A blank page
    * must cost the child nothing — the caller carries on as if nothing happened.
    */
   onDone: (drawing: Drawing | null) => void
-  /** Extra rail content above the tools (the studio's size buttons, gallery). */
-  railTop?: ReactNode
-  /**
-   * How many full-size buttons `railTop` adds. The rail's column count is derived
-   * from its item count so nothing is ever clipped (layout.railFits), and it
-   * cannot count React children it was handed as opaque nodes.
-   */
-  railTools?: number
-  /**
-   * Strip at the top-left the rail must keep clear (the shell's home button and
-   * level badge live there). See layout.PadMetrics.chromeTop.
-   */
-  chromeTop?: number
+  /** Page settings and the album entry point for the standalone studio. */
+  studioControls?: ReactNode
   /** Label for the done button; defaults to a big check. */
   doneLabel?: string
-  /**
-   * How the pad is dressed. The default EASEL (wooden frame, ledge, legs) is the
-   * house look: the pad opens over a running game, and a bare white square over a
-   * live scene reads as a system dialog instead of as a thing in the world.
-   * `'plain'` is kept for a consumer that genuinely wants only the instrument.
-   */
-  frame?: 'easel' | 'plain'
   /** Expose the dev/e2e hook (so a spec can paint real cells). */
   exposeTestApi?: boolean
 }
@@ -118,30 +111,30 @@ export default function PixelPad({
   tag,
   initial,
   onDone,
-  railTop,
-  railTools = 0,
-  chromeTop = 0,
+  studioControls,
   doneLabel = DEFAULT_DONE_LABEL,
-  frame = 'easel',
   exposeTestApi = false,
 }: PixelPadProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const paintRef = useRef<HTMLCanvasElement>(null)
   const gridRef = useRef<HTMLCanvasElement>(null)
 
+  const studio = studioControls !== undefined
   const [box, setBox] = useState({ vw: 0, vh: 0 })
+  const [studioSide, setStudioSide] = useState(0)
   const [tool, setTool] = useState<Tool>({ color: 3, eraser: false })
   const [undoDepth, setUndoDepth] = useState(0)
 
   // The grid, the in-flight stroke and the undo stack are imperative state: the
   // pointer handlers run at input rate and must never wait on a React render.
-  const grid = useRef<Grid>(initial ? cloneGrid(initial) : createGrid(size))
+  const grid = useRef<Grid>(initial ? drawingToGrid(initial) : createGrid(size))
   const stroke = useRef<{
     edits: CellEdit[]
     touched: Set<number>
     last: { x: number; y: number }
   } | null>(null)
   const undoStack = useRef<CellEdit[][]>([])
+  const lastFiled = useRef(initial)
   const lastTickAt = useRef(0)
   const toolRef = useRef(tool)
   toolRef.current = tool
@@ -149,13 +142,13 @@ export default function PixelPad({
   const layout: PadLayout = useMemo(
     () =>
       padLayout(
-        { vw: box.vw || 1, vh: box.vh || 1, chromeTop },
-        // Eraser + undo + bin, plus whatever the shell added.
-        { tools: 3 + railTools, swatches: SWATCHES.length },
-        frame === 'easel',
+        { vw: box.vw || 1, vh: box.vh || 1 },
+        { tools: 3, swatches: SWATCHES.length },
+        true,
       ),
-    [box.vw, box.vh, chromeTop, railTools, frame],
+    [box.vw, box.vh],
   )
+  const side = studio ? studioSide : layout.side
 
   // ─── Rendering ─────────────────────────────────────────────────────────────
 
@@ -181,42 +174,46 @@ export default function PixelPad({
   const drawGridLines = useCallback(() => {
     const canvas = gridRef.current
     const ctx = canvas?.getContext('2d')
-    if (!canvas || !ctx || layout.side <= 0) return
+    if (!canvas || !ctx || side <= 0) return
     const dpr = Math.min(window.devicePixelRatio || 1, 3)
-    canvas.width = Math.round(layout.side * dpr)
-    canvas.height = Math.round(layout.side * dpr)
+    canvas.width = Math.round(side * dpr)
+    canvas.height = Math.round(side * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.clearRect(0, 0, layout.side, layout.side)
-    const step = cellSize(layout.side, size)
+    ctx.clearRect(0, 0, side, side)
+    const step = cellSize(side, size)
     ctx.strokeStyle = 'rgba(61, 58, 75, 0.13)'
     ctx.lineWidth = 1
     for (let i = 1; i < size; i++) {
       const at = Math.round(i * step) + 0.5
       ctx.beginPath()
       ctx.moveTo(at, 0)
-      ctx.lineTo(at, layout.side)
+      ctx.lineTo(at, side)
       ctx.moveTo(0, at)
-      ctx.lineTo(layout.side, at)
+      ctx.lineTo(side, at)
       ctx.stroke()
     }
-  }, [layout.side, size])
+  }, [side, size])
 
   // Track the pad's own box (not the window): the studio fills the screen, the
   // Feed the Monster overlay is a slide-up panel that leaves the friend visible.
   useLayoutEffect(() => {
-    const el = rootRef.current
+    const el = studio ? paintRef.current : rootRef.current
     if (!el) return
-    const measure = () => setBox({ vw: el.clientWidth, vh: el.clientHeight })
+    const measure = () => {
+      if (studio) setStudioSide(el.getBoundingClientRect().width)
+      else setBox({ vw: el.clientWidth, vh: el.clientHeight })
+    }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [studio])
 
   // A size change opens a genuinely fresh page (the caller files the old one —
   // resampling 16→32 would produce art the child did not make).
   useEffect(() => {
-    grid.current = initial ? cloneGrid(initial) : createGrid(size)
+    grid.current = initial ? drawingToGrid(initial) : createGrid(size)
+    lastFiled.current = initial
     undoStack.current = []
     setUndoDepth(0)
     repaint()
@@ -264,11 +261,11 @@ export default function PixelPad({
       const rect = paintRef.current!.getBoundingClientRect()
       return cellFromPoint(
         { x: event.clientX - rect.left, y: event.clientY - rect.top },
-        layout.side,
+        rect.width,
         size,
       )
     },
-    [layout.side, size],
+    [size],
   )
 
   const handleDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -316,13 +313,20 @@ export default function PixelPad({
   const file = useCallback((): Drawing | null => {
     if (isBlank(grid.current)) return null
     const drawing = gridToDrawing(grid.current, { role, tag })
+    // Finishing a page also unmounts the studio. Both save paths share this snapshot.
+    const filed = lastFiled.current
+    if (filed && filed.w === drawing.w && filed.h === drawing.h && filed.cells === drawing.cells) {
+      return filed
+    }
     saveDrawing(drawing)
+    lastFiled.current = drawing
     return drawing
   }, [role, tag])
 
   const clear = useCallback(() => {
     // 🗑️ files the current page first — nothing the child made is ever lost.
     file()
+    lastFiled.current = undefined
     grid.current = createGrid(size)
     undoStack.current = []
     setUndoDepth(0)
@@ -358,18 +362,21 @@ export default function PixelPad({
   useEffect(() => {
     if (!exposeTestApi) return
     const api: PixelPadTestApi = {
-      state: () => ({
-        size,
-        color: toolRef.current.color,
-        eraser: toolRef.current.eraser,
-        painted: grid.current.cells.reduce((n, cell) => (cell === PAPER ? n : n + 1), 0),
-        blank: isBlank(grid.current),
-        undoDepth: undoStack.current.length,
-        askColor: askColor ?? null,
-        canvasCss: { x: layout.canvasX, y: layout.canvasY, side: layout.side },
-        cellCss: cellSize(layout.side, size),
-        easel: layout.easel,
-      }),
+      state: () => {
+        const rect = paintRef.current?.getBoundingClientRect()
+        return {
+          size,
+          color: toolRef.current.color,
+          eraser: toolRef.current.eraser,
+          painted: grid.current.cells.reduce((n, cell) => (cell === PAPER ? n : n + 1), 0),
+          blank: isBlank(grid.current),
+          undoDepth: undoStack.current.length,
+          askColor: askColor ?? null,
+          canvasCss: { x: rect?.left ?? 0, y: rect?.top ?? 0, side: rect?.width ?? 0 },
+          cellCss: cellSize(rect?.width ?? 0, size),
+          easel: studio ? null : layout.easel,
+        }
+      },
       paint: (cells) => {
         const edits: CellEdit[] = []
         for (const cell of cells) paintCell(grid.current, cell.x, cell.y, cell.color, edits)
@@ -385,19 +392,94 @@ export default function PixelPad({
     return () => {
       if (window.__pixelPad === api) delete window.__pixelPad
     }
-  }, [
-    exposeTestApi,
-    size,
-    askColor,
-    layout.canvasX,
-    layout.canvasY,
-    layout.side,
-    layout.easel,
-    repaint,
-    done,
-  ])
+  }, [exposeTestApi, size, askColor, studio, layout.easel, repaint, done])
 
   // ─── Render ────────────────────────────────────────────────────────────────
+
+  const renderPaper = (style?: CSSProperties) => (
+    <div
+      className={studio ? 'pixel-studio__canvas' : undefined}
+      style={style}
+      onPointerDown={handleDown}
+      onPointerMove={handleMove}
+      onPointerUp={handleUp}
+      onPointerCancel={handleUp}
+    >
+      <canvas ref={paintRef} width={size} height={size} style={styles.paint} />
+      <canvas ref={gridRef} style={styles.gridLines} />
+    </div>
+  )
+
+  const pickColour = (index: number) => {
+    setTool({ color: index, eraser: false })
+    playTone(430 + index * 24, 55, 'sine', 0.06)
+  }
+  const pickEraser = () => setTool((current) => ({ ...current, eraser: true }))
+
+  if (studio) {
+    return (
+      <div ref={rootRef} className="pixel-studio linen-surface">
+        <div className="pixel-studio__settings">{studioControls}</div>
+        <div className="pixel-studio__stage">
+          <div className="pixel-studio__page">{renderPaper()}</div>
+        </div>
+        <div className="pixel-studio__kit">
+          <div className="pixel-studio__palette" role="group" aria-label="Paint colours">
+            {STUDIO_SWATCHES.map((index) => {
+              const active = !tool.eraser && tool.color === index
+              return (
+                <button
+                  key={index}
+                  className="pixel-studio__swatch"
+                  type="button"
+                  aria-label={`Colour ${PALETTE[index]}`}
+                  aria-pressed={active}
+                  onClick={() => pickColour(index)}
+                  style={{ '--paint': PALETTE[index] } as CSSProperties}
+                />
+              )
+            })}
+          </div>
+          <div className="pixel-studio__tools" role="group" aria-label="Drawing tools">
+            <button
+              className="studio-button felt-button"
+              type="button"
+              aria-label="Eraser"
+              aria-pressed={tool.eraser}
+              onClick={pickEraser}
+            >
+              <PadIcon name="tool-eraser" fallback="🧽" />
+            </button>
+            <button
+              className="studio-button felt-button"
+              type="button"
+              aria-label="Undo"
+              disabled={undoDepth === 0}
+              onClick={undo}
+            >
+              <PadIcon name="tool-undo" fallback="↩︎" />
+            </button>
+            <button
+              className="studio-button felt-button"
+              type="button"
+              aria-label="New page"
+              onClick={clear}
+            >
+              <PadIcon name="studio-page" fallback="📄" />
+            </button>
+            <button
+              className="studio-button felt-button studio-button--done"
+              type="button"
+              aria-label="Done"
+              onClick={done}
+            >
+              {doneLabel === DEFAULT_DONE_LABEL ? '✓' : doneLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   // Two zones, because they obey different touch minimums: full-size TOOLS (a
   // wrong tool changes the mode) above a denser swatch grid (a wrong colour costs
@@ -465,7 +547,7 @@ export default function PixelPad({
         }
 
   return (
-    <div ref={rootRef} style={styles.root}>
+    <div ref={rootRef} className="linen-surface" style={styles.root}>
       {easel && frameBox && (
         <>
           {easel.legs > 0 &&
@@ -508,35 +590,22 @@ export default function PixelPad({
           />
         </>
       )}
-      <div
-        style={{
-          ...styles.canvasBox,
-          left: layout.canvasX,
-          top: layout.canvasY,
-          width: layout.side,
-          height: layout.side,
-        }}
-        onPointerDown={handleDown}
-        onPointerMove={handleMove}
-        onPointerUp={handleUp}
-        onPointerCancel={handleUp}
-      >
-        <canvas ref={paintRef} width={size} height={size} style={styles.paint} />
-        <canvas ref={gridRef} style={styles.gridLines} />
-      </div>
+      {renderPaper({
+        ...styles.canvasBox,
+        left: layout.canvasX,
+        top: layout.canvasY,
+        width: layout.side,
+        height: layout.side,
+      })}
 
       <div style={railStyle}>
         <div style={toolZone}>
-          {railTop}
           <button
             type="button"
             aria-label="Eraser"
-            onClick={() => setTool((t) => ({ ...t, eraser: true }))}
-            // Selected is BLUE, not the amber it used to be: the sponge art is
-            // itself amber-yellow, so the old highlight swallowed it whole. Blue is
-            // already the rail's "this one is on" (the studio's size buttons), so
-            // the pad now says it one way everywhere.
-            style={toolStyle({ background: tool.eraser ? '#4d96ff' : 'rgba(255,255,255,0.9)' })}
+            onClick={pickEraser}
+            // Cool teal keeps the yellow sponge distinct and matches the selected grid control.
+            style={toolStyle(tool.eraser ? { background: '#659b9b' } : {})}
           >
             <PadIcon name="tool-eraser" fallback="🧽" />
           </button>
@@ -561,10 +630,7 @@ export default function PixelPad({
                 key={index}
                 type="button"
                 aria-label={`Colour ${PALETTE[index]}`}
-                onClick={() => {
-                  setTool({ color: index, eraser: false })
-                  playTone(430 + index * 24, 55, 'sine', 0.06)
-                }}
+                onClick={() => pickColour(index)}
                 style={{
                   ...styles.swatch,
                   width: layout.swatch,
@@ -597,8 +663,7 @@ export default function PixelPad({
             // the CSS green disc would stack two green circles and rim the good one
             // with the flat one. The art wins and the disc steps aside — but only
             // while the label is ours: a consumer that passes its own `doneLabel`
-            // gets the CSS disc back to carry it (nobody does today; FTM and the
-            // studio both take the default).
+            // gets the CSS disc back to carry it.
             ...(doneArt ? styles.doneBare : null),
           }}
         >
@@ -614,14 +679,14 @@ const styles: Record<string, CSSProperties> = {
     position: 'absolute',
     inset: 0,
     overflow: 'hidden',
-    background: 'linear-gradient(180deg, #f1e7d6 0%, #e4d6bd 100%)',
     touchAction: 'none',
     userSelect: 'none',
   },
   canvasBox: {
     position: 'absolute',
     borderRadius: 18,
-    boxShadow: '0 10px 30px rgba(0,0,0,0.18)',
+    outline: '2px solid #b89a76',
+    boxShadow: '0 9px 24px rgba(79,54,51,0.28)',
     background: PAPER_HEX,
     overflow: 'hidden',
     touchAction: 'none',
@@ -661,7 +726,8 @@ const styles: Record<string, CSSProperties> = {
     padding: 0,
     border: 'none',
     borderRadius: 12,
-    background: 'rgba(255,255,255,0.9)',
+    background: 'radial-gradient(ellipse at 30% 20%, #fff8e8, #e5cfaa)',
+    boxShadow: 'inset 0 0 0 1px #c6a781, 0 2px 3px rgba(86,56,48,0.23)',
     fontSize: 22,
     lineHeight: 1,
     cursor: 'pointer',

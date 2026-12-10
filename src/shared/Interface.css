@@ -1,0 +1,65 @@
+:root {
+  --linen-color: #f8e7ca;
+  --linen-texture: url('./art/linen.webp');
+  --felt-number-font: 'Arial Rounded MT Bold', 'Helvetica Neue', system-ui, sans-serif;
+}
+
+.linen-surface {
+  background: var(--linen-color) var(--linen-texture) center / cover no-repeat;
+}
+
+.felt-button,
+.felt-level {
+  isolation: isolate;
+  border-radius: var(--felt-radius, 36%);
+  box-shadow:
+    0 3px 7px rgba(64, 39, 26, 0.36),
+    inset 0 1px 2px rgba(255, 251, 240, 0.62),
+    inset 0 -3px 5px rgba(72, 38, 24, 0.21);
+}
+
+.felt-button {
+  border: none;
+  padding: 0;
+  background: radial-gradient(ellipse at 30% 20%, #fff8e8, #e5cfaa);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 100ms ease-out;
+}
+
+.felt-level {
+  background: radial-gradient(ellipse at 35% 18%, #695273, #46314f);
+  color: #fff8ed;
+  font-family: var(--felt-number-font);
+  font-weight: 900;
+}
+
+.felt-button::before,
+.felt-level::before {
+  content: '';
+  position: absolute;
+  inset: var(--felt-stitch-inset, 8%);
+  z-index: -1;
+  border: 1px dashed rgba(146, 103, 61, 0.5);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.felt-level::before {
+  border-color: rgba(255, 243, 221, 0.44);
+}
+
+.felt-button:active {
+  transform: scale(0.93);
+}
+
+.felt-button:focus-visible {
+  outline: 3px solid #315a56;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .felt-button {
+    transition: none;
+  }
+}

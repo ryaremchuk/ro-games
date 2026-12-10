@@ -5,36 +5,30 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 32px;
-  background: #dff3ff;
+  gap: clamp(14px, 4vmin, 30px);
 }
 
 .error-screen-face {
-  font-size: 96px;
-  line-height: 1;
+  display: block;
+  width: clamp(88px, 30vmin, 180px);
+  height: auto;
 }
 
 .error-screen-reload {
-  width: 128px;
-  height: 128px;
-  border: none;
-  border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.15);
-  font-size: 64px;
-  line-height: 1;
-  cursor: pointer;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(76px, 23vmin, 128px);
+  aspect-ratio: 1;
 }
 
-/* Wobble the emoji, not the button: an animated button never goes "stable"
-   for pointer automation (Playwright e2e) and the hit target should not move. */
-.error-screen-reload span {
-  display: inline-block;
+/* Move the arrow inside its stationary touch target. */
+.error-screen-reload img {
+  width: 62%;
+  height: 62%;
+  object-fit: contain;
+  pointer-events: none;
   animation: error-reload-wobble 2s ease-in-out infinite;
-}
-
-.error-screen-reload:active {
-  transform: scale(0.92);
 }
 
 @keyframes error-reload-wobble {
@@ -44,5 +38,11 @@
   }
   50% {
     transform: rotate(-8deg) scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .error-screen-reload img {
+    animation: none;
   }
 }

@@ -21,7 +21,7 @@ const EditorPanel = lazy(() => import('./editor/EditorPanel'))
  *
  * All movement runs in a Phaser 4 Matter world (never through React state).
  * Hi-DPI: the canvas is backed at physical pixels (css × dpr) and scaled down
- * via zoom so the procedural vector art stays crisp on retina iPads; the scene
+ * via zoom so the workshop art stays crisp on retina iPads; the scene
  * relayouts (rebuilds the level) on window resize / orientation change and
  * scales every physics tuning by a single resolution unit so the game plays
  * identically across dpr and portrait/landscape.
@@ -33,7 +33,7 @@ export default function SlingshotGame() {
   const vp = viewportSize()
   const config: Omit<Phaser.Types.Core.GameConfig, 'parent'> = {
     type: Phaser.AUTO,
-    backgroundColor: '#8fd0ff',
+    backgroundColor: '#f0d8b1',
     scale: {
       mode: Phaser.Scale.NONE,
       width: vp.width * dpr,

@@ -2,6 +2,7 @@ import Phaser from 'phaser'
 import { playTone } from '../../shared/audio'
 import { addStars, loadProgress, saveSkill, sessionStart } from '../../shared/progress'
 import { onViewportResize, viewportSize } from '../../shared/viewport'
+import beachUrl from './art/felt-beach.webp'
 import {
   BALLOON_COLORS,
   BALLOON_SHAPES,
@@ -56,8 +57,6 @@ const BALLOON_WIDTH_CSS: Record<string, number> = {
 }
 
 // ART SPEC palette — sky scene.
-const SKY_TOP = 0x7cc6fe
-const SKY_BOTTOM = 0xd6f0ff
 const INK = 0x3d3a4b
 const GOLD = 0xffd93d
 const RAINBOW = [0xff6b6b, 0xffa94d, 0xffd93d, 0x6bcb77, 0x4d96ff, 0x9b5de5]
@@ -133,7 +132,7 @@ export default class BalloonPopScene extends Phaser.Scene {
   private recentTasks: TaskId[] = []
   private roundStartAt = 0
 
-  private bgGfx!: Phaser.GameObjects.Graphics
+  private backdrop!: Phaser.GameObjects.Image
   private rainbowGfx!: Phaser.GameObjects.Graphics
   private slots: BalloonSlot[] = []
   private clouds: Cloud[] = []
@@ -185,6 +184,7 @@ export default class BalloonPopScene extends Phaser.Scene {
   }
 
   preload(): void {
+    this.load.image('bp-beach', beachUrl)
     for (const [path, url] of Object.entries(ART_URLS)) {
       const name = path.replace('./art/', '').replace('.png', '')
       const key = ART_KEYS[name] ?? (name.startsWith('balloon-') ? `bp-${name}` : null)
@@ -210,7 +210,7 @@ export default class BalloonPopScene extends Phaser.Scene {
 
     this.makeTextures()
 
-    this.bgGfx = this.add.graphics().setDepth(0)
+    this.backdrop = this.add.image(0, 0, 'bp-beach').setDepth(0)
     this.rainbowGfx = this.add.graphics().setDepth(45)
     this.buildScenery()
     this.buildCrabAndSign()
@@ -638,9 +638,8 @@ export default class BalloonPopScene extends Phaser.Scene {
     const w = this.scale.width
     const h = this.scale.height
 
-    this.bgGfx.clear()
-    this.bgGfx.fillGradientStyle(SKY_TOP, SKY_TOP, SKY_BOTTOM, SKY_BOTTOM, 1)
-    this.bgGfx.fillRect(0, 0, w, h)
+    const cover = Math.max(w / this.backdrop.width, h / this.backdrop.height)
+    this.backdrop.setPosition(w / 2, h - (this.backdrop.height * cover) / 2).setScale(cover)
     this.rainbowGfx.clear()
 
     // Task panel top-center; the crab sits lower on its cloud, claws raised,

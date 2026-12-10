@@ -4,6 +4,7 @@ import { BIRDS } from './logic'
 import type { BirdKind } from './logic'
 import { STAR_DROP_TIERS, buildTapScript } from './starDrop'
 import type { StarTapEvent } from './starDrop'
+import { workshopTexture } from './workshopArt'
 
 /**
  * Victory-star reward overlay — a toddler-simplified, text-free reskin of the
@@ -13,12 +14,11 @@ import type { StarTapEvent } from './starDrop'
  * script, then bursts open to reveal the reward bird. When it finishes it calls
  * `onComplete(target)`; the scene persists the bird and advances the level.
  *
- * All art is procedural (Graphics → generateTexture / canvas radial gradients),
- * no assets. All motion is Phaser tweens/timers — never React state. There is
- * zero text: the only glyphs are the star's ink eyes and smile.
+ * The wooden star is an illustration. Its expressions and light effects are
+ * separate layers so blinking, flashing and spinning still animate independently.
  */
 
-const INK = 0x3d3a4b
+const INK = 0x523329
 
 // Depth stack, all above the scene's rainbow (60) and confetti (58).
 const DEPTH = {
@@ -40,7 +40,7 @@ export interface StarDropDeps {
   target: BirdKind
   /** Reward bird body color, for the reveal rays / confetti tint. */
   birdColor: number
-  /** Builds the reward bird's procedural art at the given radius (scene-owned). */
+  /** Builds the reward bird at the given radius (scene-owned). */
   makeBirdImage: (rPx: number) => Phaser.GameObjects.Image
   /** Called once, after the reveal fades out. */
   onComplete: (reward: BirdKind) => void
@@ -182,35 +182,11 @@ export class StarDropOverlay {
 
   private buildTextures(): void {
     const R = Math.round(this.R)
-    this.makeStarTexture(`sd-star-${R}`, R)
     this.makeEyeTexture(`sd-eye-${R}`, R)
     this.makeSmileTexture(`sd-smile-${R}`, R)
     this.makeGlowTexture('sd-glow', 256)
     this.makeRingTexture('sd-ring', 256)
-    this.makeRaysTexture('sd-rays', 256)
-  }
-
-  private makeStarTexture(key: string, R: number): void {
-    if (this.scene.textures.exists(key)) return
-    const g = this.scene.add.graphics()
-    const pad = Math.ceil(R * 0.32)
-    const c = R + pad
-    const pts: Phaser.Math.Vector2[] = []
-    // Six-pointed star: 12 vertices alternating outer/inner radius.
-    for (let i = 0; i < 12; i++) {
-      const ang = -Math.PI / 2 + (i * Math.PI) / 6
-      const rad = i % 2 === 0 ? R : R * 0.52
-      pts.push(new Phaser.Math.Vector2(c + Math.cos(ang) * rad, c + Math.sin(ang) * rad))
-    }
-    g.fillStyle(0xffb300, 1) // deep-gold base rim
-    g.fillPoints(pts, true)
-    const inner = pts.map((p) => new Phaser.Math.Vector2(c + (p.x - c) * 0.8, c + (p.y - c) * 0.8))
-    g.fillStyle(0xffd93d, 1) // bright gold face
-    g.fillPoints(inner, true)
-    g.fillStyle(0xfff3b0, 0.85) // top gloss
-    g.fillEllipse(c, c - R * 0.28, R * 0.7, R * 0.34)
-    g.generateTexture(key, c * 2, c * 2)
-    g.destroy()
+    this.makeRaysTexture('sd-rays', 512)
   }
 
   private makeEyeTexture(key: string, R: number): void {
@@ -327,7 +303,8 @@ export class StarDropOverlay {
       .setAlpha(0)
 
     // Star + face grouped so scale/spin/zoom move them together.
-    this.star = this.scene.add.image(0, 0, `sd-star-${R}`)
+    this.star = this.scene.add.image(0, 0, workshopTexture('prize-star'))
+    this.star.setScale((this.R * 2) / Math.max(this.star.width, this.star.height))
     this.starGlow = this.scene.add
       .image(0, 0, 'sd-glow')
       .setDisplaySize(this.R * 2.6, this.R * 2.6)

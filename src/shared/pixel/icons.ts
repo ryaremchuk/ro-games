@@ -26,6 +26,8 @@ const ICON_URLS = import.meta.glob('./art/*.png', {
 
 /** Every icon the rail knows how to draw. */
 export type PadIconName =
+  | 'studio-page'
+  | 'studio-album'
   | 'tool-eraser'
   | 'tool-undo'
   | 'tool-trash'

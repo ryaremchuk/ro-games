@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import linenUrl from '../../shared/art/linen.webp'
 import { playTone } from '../../shared/audio'
 import { addStars, loadProgress, saveData, saveSkill, sessionStart } from '../../shared/progress'
 import { onViewportResize, safeAreaInset, viewportSize } from '../../shared/viewport'
@@ -144,6 +145,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
 
   private bgGfx!: Phaser.GameObjects.Graphics
   private bgImage!: Phaser.GameObjects.Image
+  private bgFabric!: Phaser.GameObjects.Image
 
   /**
    * The feedable friend (body, growth aura, face, all its animations/reactions
@@ -290,6 +292,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
 
   /** Register whatever reskin art shipped (art.ts glob); missing = fallback. */
   preload(): void {
+    this.load.image('ftm-linen', linenUrl)
     for (const [name, url] of artEntries()) {
       this.load.image(artKey(name), url)
     }
@@ -388,6 +391,11 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     // Full-bleed episode backdrop (bg-<episode>.png), cover-scaled in layout();
     // the gradient beneath stays as the fallback and edge filler.
     this.bgImage = this.add.image(0, 0, '__DEFAULT').setDepth(0).setVisible(false)
+    this.bgFabric = this.add
+      .image(0, 0, 'ftm-linen')
+      .setDepth(0.1)
+      .setAlpha(0.18)
+      .setBlendMode(Phaser.BlendModes.MULTIPLY)
     this.monsterRig.build()
     this.tray.buildPlates()
     this.bubbleUi.build()
@@ -895,6 +903,12 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     } else {
       this.bgImage.setVisible(false)
     }
+
+    const clothScale = Math.max(w / this.bgFabric.width, h / this.bgFabric.height)
+    this.bgFabric
+      .setPosition(w / 2, h / 2)
+      .setScale(clothScale)
+      .setVisible(this.episode.id !== 'garden')
 
     // A duo positions its two friends (+ their bubbles); a solo round its one.
     if (this.duoMode.active) {
