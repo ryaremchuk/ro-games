@@ -14,6 +14,28 @@ import Phaser from 'phaser'
 
 type Px = (css: number) => number
 
+/** A pooled canvas may have been the opaque game surface on the previous mount. */
+export function canvasTexture(scene: Phaser.Scene, key: string, width: number, height: number) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  return scene.textures.addCanvas(key, canvas)
+}
+
+export function drawTexture(
+  graphics: Phaser.GameObjects.Graphics,
+  key: string,
+  width: number,
+  height: number,
+): void {
+  const texture = canvasTexture(graphics.scene, key, width, height)
+  if (texture) {
+    graphics.generateTexture(texture.getCanvas(), width, height)
+    texture.refresh()
+  }
+  graphics.destroy()
+}
+
 /** Hole / mound geometry in css px, shared by the back plate, lip and layout. */
 export const MOUND_GEOM = {
   /** Back-plate texture size. */
@@ -66,7 +88,7 @@ export function makeMoundBackTexture(scene: Phaser.Scene, px: Px): void {
   const { W, H, holeCy, holeRx, holeRy } = MOUND_GEOM
   const w = px(W)
   const h = px(H)
-  const texture = scene.textures.createCanvas('was-mound-back', w, h)
+  const texture = canvasTexture(scene, 'was-mound-back', w, h)
   if (!texture) return
   const ctx = texture.getContext()
   const cx = w / 2
@@ -100,7 +122,7 @@ export function makeLipTexture(scene: Phaser.Scene, px: Px): void {
   const { lipW, lipH, holeRx, holeRy } = MOUND_GEOM
   const w = px(lipW)
   const h = px(lipH)
-  const tex = scene.textures.createCanvas('was-lip', w, h)
+  const tex = canvasTexture(scene, 'was-lip', w, h)
   if (!tex) return
   const ctx = tex.getContext()
   const cx = w / 2
@@ -145,8 +167,7 @@ export function makeShadowTexture(scene: Phaser.Scene, px: Px): void {
     g.fillStyle(0x000000, a)
     g.fillEllipse(px(80), px(28), px(rx * 2), px(ry * 2))
   }
-  g.generateTexture('was-shadow', px(160), px(56))
-  g.destroy()
+  drawTexture(g, 'was-shadow', px(160), px(56))
 }
 
 /** Thin white ring (tinted per instance) — the expanding shockwave rings. */
@@ -155,8 +176,7 @@ export function makeRingTexture(scene: Phaser.Scene, px: Px): void {
   const g = scene.add.graphics()
   g.lineStyle(px(7), 0xffffff, 1)
   g.strokeCircle(px(60), px(60), px(50))
-  g.generateTexture('was-ring', px(120), px(120))
-  g.destroy()
+  drawTexture(g, 'was-ring', px(120), px(120))
 }
 
 /** Small irregular dirt chunk — flung up by the wake-up anticipation puff. */
@@ -167,6 +187,5 @@ export function makeDirtChunkTexture(scene: Phaser.Scene, px: Px): void {
   g.fillCircle(px(5), px(5), px(5))
   g.fillStyle(0x7f5c40, 1)
   g.fillCircle(px(7), px(7), px(3))
-  g.generateTexture('was-dirt', px(12), px(12))
-  g.destroy()
+  drawTexture(g, 'was-dirt', px(12), px(12))
 }

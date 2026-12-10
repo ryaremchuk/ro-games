@@ -52,6 +52,8 @@ import type { WhackTestApi } from './testHook'
 const GAME_ID = 'whack-a-silly'
 import {
   MOUND_GEOM,
+  canvasTexture,
+  drawTexture,
   makeDirtChunkTexture,
   makeLipTexture,
   makeMoundBackTexture,
@@ -66,13 +68,13 @@ const CRITTER_URLS = import.meta.glob('./critters/*.webp', {
 }) as Record<string, string>
 
 const FELT_PROPS = [
-  ['star', starArt, 26],
-  ['bird', birdArt, 30],
-  ['heart', heartArt, 30],
-  ['cloud', cloudArt, 134],
-  ['zzz', moonArt, 32],
-  ['note', musicArt, 28],
-  ['tuft', leafArt, 24],
+  ['star', starArt],
+  ['bird', birdArt],
+  ['heart', heartArt],
+  ['cloud', cloudArt],
+  ['zzz', moonArt],
+  ['note', musicArt],
+  ['tuft', leafArt],
 ] as const
 
 /** Thwack base pitch (D5); the combo step shifts it up in semitones. */
@@ -222,7 +224,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     for (const [index, url] of [daisyArt, tulipArt, sunflowerArt].entries()) {
       this.load.image(`was-flower-${index}`, url)
     }
-    for (const [name, url] of FELT_PROPS) this.load.image(`was-art-${name}`, url)
+    for (const [name, url] of FELT_PROPS) this.load.image(`was-${name}`, url)
     this.load.image('was-rig-cap', sleepCap)
     for (const { id } of CRITTERS) {
       for (const pose of [id, `${id}-sleep`]) {
@@ -391,25 +393,13 @@ export default class WhackASillyScene extends Phaser.Scene {
 
   // ─── Textures ────────────────────────────────────────────────────────────
 
-  private bakeFeltProp(name: string, cssSize: number): void {
-    const key = `was-${name}`
-    if (this.textures.exists(key)) return
-    const source = this.textures.get(`was-art-${name}`).getSourceImage()
-    if (!(source instanceof HTMLImageElement)) return
-    const size = this.px(cssSize)
-    const side = Math.ceil(size * 1.5)
-    const scale = size / Math.max(source.width, source.height)
-    const width = source.width * scale
-    const height = source.height * scale
-    const texture = this.textures.createCanvas(key, side, side)
-    if (!texture) return
-    texture.getContext().drawImage(source, (side - width) / 2, (side - height) / 2, width, height)
-    texture.refresh()
+  private artScale(key: string, cssSize: number): number {
+    const frame = this.textures.getFrame(key)
+    return this.px(cssSize) / Math.max(frame.width, frame.height)
   }
 
   private makeTextures(): void {
-    for (const [name, , size] of FELT_PROPS) this.bakeFeltProp(name, size)
-    const sky = this.textures.createCanvas('was-sky', 2, 128)
+    const sky = canvasTexture(this, 'was-sky', 2, 128)
     if (sky) {
       const ctx = sky.getContext()
       const gradient = ctx.createLinearGradient(0, 0, 0, 128)
@@ -439,23 +429,20 @@ export default class WhackASillyScene extends Phaser.Scene {
         g.fillStyle(GOLD, alpha)
         g.fillCircle(this.px(60), this.px(60), this.px(radius))
       }
-      g.generateTexture('was-glow', this.px(120), this.px(120))
-      g.destroy()
+      drawTexture(g, 'was-glow', this.px(120), this.px(120))
     }
 
     if (!this.textures.exists('was-dot')) {
       const g = this.add.graphics()
       g.fillStyle(0xffffff, 1)
       g.fillCircle(this.px(6), this.px(6), this.px(6))
-      g.generateTexture('was-dot', this.px(12), this.px(12))
-      g.destroy()
+      drawTexture(g, 'was-dot', this.px(12), this.px(12))
     }
     if (!this.textures.exists('was-confetti')) {
       const g = this.add.graphics()
       g.fillStyle(0xffffff, 1)
       g.fillRoundedRect(0, 0, this.px(12), this.px(9), this.px(3))
-      g.generateTexture('was-confetti', this.px(12), this.px(9))
-      g.destroy()
+      drawTexture(g, 'was-confetti', this.px(12), this.px(9))
     }
   }
 
@@ -468,12 +455,16 @@ export default class WhackASillyScene extends Phaser.Scene {
         .image(0, 0, 'was-cloud')
         .setDepth(1)
         .setAlpha(0.9)
-        .setScale(0.7 + i * 0.25)
+        .setScale(this.artScale('was-cloud', 134) * (0.7 + i * 0.25))
       this.clouds.push(cloud)
     }
 
     // Ambient bird drifts slowly across the far sky (non-interactive).
-    this.bird = this.add.image(0, 0, 'was-bird').setDepth(1).setAlpha(0.85)
+    this.bird = this.add
+      .image(0, 0, 'was-bird')
+      .setScale(this.artScale('was-bird', 30))
+      .setDepth(1)
+      .setAlpha(0.85)
 
     // Sun (easter egg: tap → spin + chime).
     this.sun = this.add.image(0, 0, 'was-sun').setDisplaySize(this.px(56), this.px(56)).setDepth(2)
@@ -528,7 +519,7 @@ export default class WhackASillyScene extends Phaser.Scene {
         this.add
           .image(0, 0, 'was-tuft')
           .setDepth(3)
-          .setScale(0.8 + (i % 3) * 0.25),
+          .setScale(this.artScale('was-tuft', 24) * (0.8 + (i % 3) * 0.25)),
       )
     }
 
@@ -625,12 +616,13 @@ export default class WhackASillyScene extends Phaser.Scene {
       tint: CONFETTI_TINTS,
       emitting: false,
     })
+    const starScale = this.artScale('was-star', 26)
     this.stars = this.add.particles(0, 0, 'was-star', {
       speed: { min: this.px(150), max: this.px(320) },
       angle: { min: 230, max: 310 },
       gravityY: this.px(500),
       lifespan: { min: 1400, max: 2200 },
-      scale: { start: 1, end: 0.2 },
+      scale: { start: starScale, end: starScale * 0.2 },
       rotate: { start: 0, end: 180 },
       emitting: false,
     })
@@ -1021,19 +1013,20 @@ export default class WhackASillyScene extends Phaser.Scene {
   /** A felt crescent drifts up and fades over the sleeper. */
   private emitZzz(hole: Hole): void {
     const s = this.moundScale
+    const moonScale = this.artScale('was-zzz', 32) * s
     const zzz = this.addFx(
       hole,
       this.add
         .image(hole.x + this.px(26) * s, hole.y - this.px(66) * s, 'was-zzz')
         .setDepth(DEPTH_FX)
-        .setScale(0.45 * s)
+        .setScale(0.45 * moonScale)
         .setAlpha(0.9),
     )
     this.tweens.add({
       targets: zzz,
       x: zzz.x + this.px(40) * s,
       y: zzz.y - this.px(90) * s,
-      scale: 0.85 * s,
+      scale: 0.85 * moonScale,
       alpha: { from: 0.9, to: 0 },
       duration: 1200,
       ease: 'Sine.easeOut',
@@ -1274,7 +1267,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     this.descend(hole, 150)
   }
 
-  /** Spawn `count` emoji floaters that sway up and fade above the hole. */
+  /** Small felt accents sway up and fade above the hole. */
   private floatUp(hole: Hole, count: number, keys: string[]): void {
     const s = this.moundScale
     for (let i = 0; i < count; i++) {
@@ -1282,18 +1275,19 @@ export default class WhackASillyScene extends Phaser.Scene {
         this.dropFxTimer(hole, timer)
         const key = keys[Math.floor(Math.random() * keys.length)]
         const dir = i % 2 === 0 ? 1 : -1
+        const scale = this.artScale(key, 30)
         const fx = this.addFx(
           hole,
           this.add
             .image(hole.x + Phaser.Math.Between(-22, 22) * s, hole.y - this.px(20) * s, key)
             .setDepth(DEPTH_FX)
-            .setScale(0.5),
+            .setScale(0.5 * scale),
         )
         this.tweens.add({
           targets: fx,
           x: fx.x + dir * this.px(28) * s,
           y: fx.y - this.px(170) * s,
-          scale: 0.9,
+          scale: 0.9 * scale,
           alpha: { from: 1, to: 0 },
           duration: 900,
           ease: 'Sine.easeOut',

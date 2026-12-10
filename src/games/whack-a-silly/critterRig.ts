@@ -2,6 +2,7 @@
 import Phaser from 'phaser'
 import type { CritterSpawn } from './logic'
 import { CRITTERS } from './logic'
+import { canvasTexture } from './textures'
 
 type Px = (css: number) => number
 
@@ -49,7 +50,7 @@ function goldenTexture(scene: Phaser.Scene, awakeKey: string): string {
   if (scene.textures.exists(key)) return key
   const source = scene.textures.get(awakeKey).getSourceImage()
   if (!(source instanceof HTMLImageElement)) return awakeKey
-  const texture = scene.textures.createCanvas(key, source.width, source.height)
+  const texture = canvasTexture(scene, key, source.width, source.height)
   if (!texture) return awakeKey
   const ctx = texture.getContext()
   ctx.drawImage(source, 0, 0)
