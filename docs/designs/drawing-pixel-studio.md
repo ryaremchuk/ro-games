@@ -1,7 +1,8 @@
 # Design — Pixel Studio (the drawing game, rebuilt)
 
-> Status: **SHIPPED — part 1 and the first commission** (`shared/pixel/*`, the
-> rebuilt `/drawing` route). Tier 1 decorative reuse is still open.
+> Pixel Studio shipped in `/drawing`. Feed the Monster drawing requests were
+> later retired, and drawings created there remain in the gallery. The proposed
+> reuse ideas below are historical.
 > Adds: fine motor precision on a grid, colour choice, and — the real prize —
 > **art the child makes that other games then use**.
 

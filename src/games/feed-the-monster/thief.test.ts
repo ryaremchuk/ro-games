@@ -62,7 +62,7 @@ describe('the gates', () => {
   })
 
   it('stays away while another mode owns the stage', () => {
-    // A commission, a moving belt or a pot already asks something new of the
+    // A moving belt or a pot already asks something new of the
     // child; a bird on top of it would be two new mechanics in one round.
     expect(shouldVisit({ ...base, busy: true }, () => 0)).toBe(false)
   })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
-import { COMMISSION_MIN_EPISODE, EPISODES, FRIENDS_PER_EPISODE, GROW_STEPS } from './journey'
+import { EPISODES, FRIENDS_PER_EPISODE, GROW_STEPS } from './journey'
 import type { FeedTestState } from './testHook'
 
 /**
@@ -17,8 +17,6 @@ import type { FeedTestState } from './testHook'
  *   • Duo          — start a two-friend bonus round
  *   • Conveyor     — re-deal this round on the sushi belt
  *   • Thief        — send the thief in now
- *   • Commission   — open the pixel pad ("draw me something")
- *   • Wipe drawn   — retire the drawn foods (the gallery keeps the art)
  *
  * Every ROUND MODE has a button here on purpose: each one is rare by design
  * (gated on skill, spacing and chance), so without a way to summon it an adult
@@ -56,10 +54,6 @@ interface DevSnapshot {
   beltSkill: number
   thiefSkill: number
   visitor: string | null
-  drawnFoods: number
-  commission: string | null
-  /** One line answering "why did the drawing ask (not) just fire?". */
-  drawGate: string
   /** One line answering "what kind of round is next, and why?". */
   setlist: string
 }
@@ -82,9 +76,6 @@ function readSnapshot(): DevSnapshot | null {
     beltSkill: s.beltSkill,
     thiefSkill: s.thiefSkill,
     visitor: s.visitor ? s.visitor.phase : null,
-    drawnFoods: s.drawnFoodIds.length,
-    commission: s.commission ? `${s.commission.color}:${s.commission.phase}` : null,
-    drawGate: describeGate(s),
     setlist: describeSetlist(s),
   }
 }
@@ -101,31 +92,6 @@ function describeSetlist(s: FeedTestState): string {
   const upcoming = deck.length > 0 ? deck.slice(0, 4).join('>') : '—'
   const gate = unlocked.length === 0 ? ' · nothing unlocked yet' : ''
   return `${mode.toUpperCase()} ${left > 0 ? `+${left}` : 'last'} · block ${blocks} · next ${upcoming}${gate}`
-}
-
-/**
- * The trigger rule in one line. Ros could not tell when the drawing ask fires, and
- * the honest fix for that on the device is to print the live rule: what it would
- * ask for now, or which gate is holding it, plus the two inputs an adult would
- * otherwise have to guess (when it last fired, and whether the ask names a colour
- * yet).
- */
-function describeGate(s: FeedTestState): string {
-  const g = s.commissionGate
-  const names = g.namesColor ? 'colour' : 'anything'
-  const last = g.lastEpisode < 0 ? 'never' : `ep${g.lastEpisode}`
-  const owned = g.ownedColors.length
-  const verdict =
-    g.dueColor !== null
-      ? `DUE ${g.dueColor}`
-      : g.blockedBy === 'episode'
-        ? `wait: ep ≥ ${COMMISSION_MIN_EPISODE}`
-        : g.blockedBy === 'already-this-episode'
-          ? 'done this ep'
-          : g.blockedBy === 'friend-in-progress'
-            ? 'mid-friend'
-            : 'no'
-  return `${verdict} · asks ${names} · last ${last} · owns ${owned}/6`
 }
 
 /**
@@ -312,12 +278,6 @@ export default function FeedDevPanel() {
         <button type="button" style={styles.mode} onClick={() => act((a) => a.forceVisitor())}>
           🐦 Thief
         </button>
-        <button type="button" style={styles.mode} onClick={() => act((a) => a.forceCommission())}>
-          ✏️ Draw
-        </button>
-        <button type="button" style={styles.mode} onClick={() => act((a) => a.wipeDrawnFoods())}>
-          🧹 Wipe
-        </button>
       </div>
 
       <button
@@ -334,23 +294,17 @@ export default function FeedDevPanel() {
 
       <div style={styles.readout}>
         {ready
-          ? snap.commission !== null
-            ? `commission · ${snap.commission}`
-            : snap.duoActive
-              ? `round ${snap.round} · DUO`
-              : `round ${snap.round} · ${snap.taskKind ?? '—'}${snap.conveyorActive ? ' · BELT' : ''}`
+          ? snap.duoActive
+            ? `round ${snap.round} · DUO`
+            : `round ${snap.round} · ${snap.taskKind ?? '—'}${snap.conveyorActive ? ' · BELT' : ''}`
           : 'waiting for scene…'}
       </div>
       {ready && (
         <div style={styles.readout}>
-          belt {snap.beltSkill} · thief {snap.thiefSkill} · drawn {snap.drawnFoods}
+          belt {snap.beltSkill} · thief {snap.thiefSkill}
           {snap.visitor !== null ? ` · ${snap.visitor}` : ''}
         </div>
       )}
-      {/* The drawing ask is the rarest beat in the game (once per episode), so its
-          gate gets its own line — otherwise "why has this never happened?" has no
-          answer on the device. */}
-      {ready && <div style={styles.readout}>✏️ {snap.drawGate}</div>}
       {/* The mode axis: blocks and the deck behind them (see session.ts). */}
       {ready && <div style={styles.readout}>🎬 {snap.setlist}</div>}
       {/* A refused tap says so, out loud. Silence here was the whole bug report. */}
@@ -362,8 +316,7 @@ export default function FeedDevPanel() {
 /**
  * What the scene is busy with, for a refused tap. The forces refuse for exactly
  * one reason (a celebration's tween chain must not be severed — see the scene's
- * devTakeStage), plus two states that are their own answer: no duo over a duo, no
- * second ask over an open one.
+ * devTakeStage), or when a duo is already on stage.
  */
 function busyReason(snap: DevSnapshot | null, heldMs: number): string {
   if (snap === null) return 'no scene'
@@ -373,7 +326,6 @@ function busyReason(snap: DevSnapshot | null, heldMs: number): string {
     const secs = Math.round(heldMs / 1000)
     return secs > 6 ? `celebrating for ${secs}s — STUCK?` : 'celebrating — wait a beat'
   }
-  if (snap.commission !== null) return 'already asking'
   if (snap.duoActive) return 'duo already on stage'
   if (snap.round === 0) return 'first round not dealt yet'
   return 'not right now'

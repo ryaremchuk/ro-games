@@ -1,11 +1,7 @@
 # Design — Feed the Monster: the food the child drew
 
-> Status: **SHIPPED** (`drawnFoods.ts`, `journey.commissionColor`,
-> `logic.withDrawnFoods`). Every open question below is answered at the end.
-> Adds: **production instead of selection** — the first task in the app where the
-> child _makes_ the answer rather than picking it.
-> Depends on: [Pixel Studio](drawing-pixel-studio.md) (the `PixelPad` component
-> and the art store).
+> Status is **retired**. Feed the Monster serves illustrated food from its tray.
+> Saved drawings are still available in Pixel Studio. The original design follows.
 
 ## The pitch
 

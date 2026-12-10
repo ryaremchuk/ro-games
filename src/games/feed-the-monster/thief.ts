@@ -134,7 +134,7 @@ export interface ThiefContext {
   roundsSinceLastVisit: number
   /** Did the last round ease the meter? Then don't pile on. */
   struggling: boolean
-  /** A kitchen round or a commission owns the stage — no visitors. */
+  /** A belt or kitchen round owns the stage. */
   busy: boolean
 }
 

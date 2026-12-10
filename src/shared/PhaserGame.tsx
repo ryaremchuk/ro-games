@@ -6,9 +6,7 @@ interface PhaserGameProps {
   config: Omit<Phaser.Types.Core.GameConfig, 'parent'>
   /**
    * Called once with the created game, for the rare surface that needs to talk
-   * to its scene from the DOM side — e.g. Feed the Monster mounting the shared
-   * pixel pad over the running canvas when the scene commissions a drawing.
-   * Captured on mount like `config`.
+   * to its scene from the DOM side. Captured on mount like `config`.
    */
   onReady?: (game: Phaser.Game) => void
 }

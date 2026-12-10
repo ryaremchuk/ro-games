@@ -407,7 +407,6 @@ export const UI_MARKS = {
   q: { fallback: 'ftm-q', frac: Q_PAINT_FRAC, along: 'height' },
   plus: { fallback: 'ftm-plus', frac: OP_ARM_FRAC, along: 'width' },
   equals: { fallback: 'ftm-equals', frac: OP_ARM_FRAC, along: 'width' },
-  pencil: { fallback: 'ftm-pencil', frac: EMOJI_PAINT_FRAC, along: 'width' },
   star: { fallback: 'ftm-star', frac: EMOJI_PAINT_FRAC, along: 'width' },
 } as const satisfies Record<string, UiMark>
 
@@ -416,8 +415,6 @@ export type UiMarkName = keyof typeof UI_MARKS
 
 /** Font size the ⭐ particle is drawn at, CSS px. */
 const STAR_FONT_CSS = 30
-/** Font size the ✏️ commission mark is drawn at, CSS px. */
-const PENCIL_FONT_CSS = 40
 /** The ⭐ particle's full padded box, CSS px — the footprint a celebration star
  * occupied at `scale: 1` before any art shipped, and the box art is fitted to. */
 export const STAR_BOX_CSS = STAR_FONT_CSS * (1 + 2 * EMOJI_PAD_FRAC)
@@ -532,8 +529,6 @@ export function buildSceneTextures(
     g.destroy()
   }
   emojiTexture(scene, opts.dpr, 'ftm-star', '⭐', STAR_FONT_CSS)
-  // The commission ask: "make me one" (see requestBubble.showCommission).
-  emojiTexture(scene, opts.dpr, 'ftm-pencil', '✏️', PENCIL_FONT_CSS)
 
   // ── The thief ────────────────────────────────────────────────────────────
   // Separate FULL-BODY frames, swapped — no face-anchored parts, no rigged wings.

@@ -27,7 +27,7 @@ feature against this: does it help the child learn and grow?
 - `npm run test` / `npm run test:watch` — Vitest.
 - Single test file: `npx vitest run src/games/registry.test.ts`
 - Single test by name: `npx vitest run -t "unique ids"`
-- `npm run gen:icons` — regenerate PWA icons from `public/logo.svg`.
+- `npm run gen:icons` — regenerate PWA icons from `public/ro-star.png`.
 - `npm run lhci` — run Lighthouse CI locally against `./dist`.
 
 CI (`.github/workflows/ci.yml`) runs `format:check`, `lint`, `typecheck`, `test`,

@@ -17,8 +17,8 @@ export default defineConfig({
       // launcher. 'autoUpdate' would let a new worker replace the precache
       // under a running page, breaking its old lazy chunks offline.
       registerType: 'prompt',
-      // Icons are generated from public/logo.svg (see pwa-assets.config.ts).
-      pwaAssets: { config: true, overrideManifestIcons: true },
+      // Icons are generated from public/ro-star.png (see pwa-assets.config.ts).
+      pwaAssets: { config: true, overrideManifestIcons: true, injectThemeColor: false },
       manifest: {
         name: 'Ro Games',
         short_name: 'Ro Games',

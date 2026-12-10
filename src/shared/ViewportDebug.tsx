@@ -6,8 +6,7 @@ import { useEffect, useState } from 'react'
  * every viewport metric plus colored edge markers so a screenshot tells us
  * exactly which "bottom" each unit reaches:
  *   green = bottom of #root (app shell), blue = 100dvh, red = 100lvh,
- *   the page background (yellow) = document/ICB itself.
- * Any white strip BELOW the red line is outside the webview entirely.
+ *   the page background (yellow) = the drawable diagnostic surface.
  */
 export default function ViewportDebug() {
   const [, setTick] = useState(0)
@@ -102,7 +101,7 @@ export default function ViewportDebug() {
         color: '#1a1a1a',
         font: '13px/1.6 monospace',
         padding: '60px 16px 16px',
-        // The page itself paints the ICB yellow; touches log a dot so the
+        // The page itself paints the shell yellow; touches log a dot so the
         // "can I draw at the very bottom?" question is answerable here too.
         touchAction: 'none',
       }}
@@ -122,7 +121,7 @@ export default function ViewportDebug() {
           ))}
         </tbody>
       </table>
-      {marker('100%', '#2f9e44', '100% (#root/ICB)', 0)}
+      {marker(`${root?.clientHeight ?? 0}px`, '#2f9e44', '#root', 0)}
       {marker('100dvh', '#1971c2', '100dvh', 140)}
       {marker('100lvh', '#e03131', '100lvh', 230)}
     </div>

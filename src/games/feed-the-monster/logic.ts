@@ -15,7 +15,7 @@ import { recipeById, recipeFoods, recipesUpTo, rivalIngredients } from './recipe
 
 export type FoodColor = 'red' | 'yellow' | 'green' | 'orange' | 'purple' | 'brown'
 
-/** Canonical colour order — the order commissions ask for missing colours in. */
+/** Canonical colour order for food tasks. */
 export const FOOD_COLORS: readonly FoodColor[] = [
   'red',
   'yellow',
@@ -29,14 +29,6 @@ export interface Food {
   id: string
   emoji: string
   color: FoodColor
-  /**
-   * Set only on a food the CHILD drew (a commission — see the drawn-food
-   * design). Renderers prefer the drawing's texture; `emoji` stays required and
-   * becomes the graceful fallback, exactly the philosophy art.ts already
-   * follows, so a drawing whose texture failed to register still plays as a
-   * food rather than crashing a round.
-   */
-  drawingId?: string
 }
 
 /** Palette accent hex per food color (ART SPEC) — splash art + tints. */
@@ -107,122 +99,10 @@ export const EXTRA_FOODS: readonly Food[] = [
 /** Every food the game knows, across all episodes. */
 export const ALL_FOODS: readonly Food[] = [...FOODS, ...EXTRA_FOODS]
 
-/**
- * Foods that exist only at RUNTIME because the child made them (commissioned
- * drawings). The catalog above is authored and constant; this is the one place it
- * genuinely grows while the game is running, so `foodById` — which a dozen pure
- * rules already call as a plain lookup — consults it too. Threading a catalog
- * argument through every rule instead would be far more invasive for no gain:
- * every DECISION here stays pure, only the id→Food lookup is extensible.
- */
-const runtimeFoods = new Map<string, Food>()
-
-/** Make a child-drawn food resolvable by id (call before it enters a pool). */
-export function registerRuntimeFood(food: Food): void {
-  runtimeFoods.set(food.id, food)
-}
-
-/** Drop every runtime food (dev "wipe drawn foods", and test isolation). */
-export function clearRuntimeFoods(): void {
-  runtimeFoods.clear()
-}
-
 export function foodById(id: string): Food {
-  const food = ALL_FOODS.find((f) => f.id === id) ?? runtimeFoods.get(id)
+  const food = ALL_FOODS.find((f) => f.id === id)
   if (!food) throw new Error(`Unknown food id: ${id}`)
   return food
-}
-
-// ─── Foods the child drew ────────────────────────────────────────────────────
-
-export const DRAWN_FOOD_PREFIX = 'drawn-'
-
-/** A commissioned drawing as a food. `✏️` is the fallback glyph, never the look. */
-export function drawnFood(drawingId: string, color: FoodColor): Food {
-  return { id: `${DRAWN_FOOD_PREFIX}${drawingId}`, emoji: '✏️', color, drawingId }
-}
-
-/**
- * The drawing behind a food id, or null for an authored food. Parsed from the id
- * rather than looked up, so a renderer can ask about a food whose catalog entry
- * has not been registered yet (or was wiped) without risking a throw.
- */
-export function drawingIdOf(foodId: string): string | null {
-  return foodId.startsWith(DRAWN_FOOD_PREFIX) ? foodId.slice(DRAWN_FOOD_PREFIX.length) : null
-}
-
-/**
- * Splice drawn foods into an episode pool by SUBSTITUTION, never by appending.
- *
- * Every pool is deliberately three full six-colour cycles (18 foods) so that any
- * ACTIVE_POOL_SIZE-wide window, at any rotation shift, contains every colour —
- * that is what keeps colour / mix / not rounds satisfiable, and logic.test.ts
- * sweeps every shift to prove it. A 19th food would break the invariant by
- * construction; replacing the FIRST food of the same colour keeps it exactly.
- * The child's red thing simply takes the apple's seat.
- */
-export function withDrawnFoods(pool: readonly Food[], drawn: readonly Food[]): Food[] {
-  const next = [...pool]
-  for (const food of drawn) {
-    const at = next.findIndex((f) => f.color === food.color && f.drawingId === undefined)
-    if (at >= 0) next[at] = food
-  }
-  return next
-}
-
-/**
- * The colour a drawing reads as: every painted cell snapped to the nearest of
- * the six food accents, most common bucket wins, paper ignored. Ties break on
- * FOOD_COLORS order so the answer is deterministic.
- *
- * Only used BELOW the colour-round unlock, where the ask is simply "draw
- * anything" and nothing depends on the answer being right. Once colour rounds
- * are in rotation every commission names its colour, so a drawn food's colour is
- * true by construction rather than by guesswork.
- */
-export function dominantColor(
-  cells: Iterable<number>,
-  palette: readonly string[],
-): FoodColor | null {
-  const tally = new Map<FoodColor, number>()
-  for (const index of cells) {
-    if (index === 0) continue // paper
-    const hex = palette[index]
-    if (typeof hex !== 'string') continue
-    const nearest = nearestFoodColor(parseInt(hex.slice(1), 16))
-    tally.set(nearest, (tally.get(nearest) ?? 0) + 1)
-  }
-  let best: FoodColor | null = null
-  let bestCount = 0
-  for (const color of FOOD_COLORS) {
-    const count = tally.get(color) ?? 0
-    if (count > bestCount) {
-      best = color
-      bestCount = count
-    }
-  }
-  return best
-}
-
-/** Nearest food accent to an RGB value, by squared channel distance. */
-function nearestFoodColor(rgb: number): FoodColor {
-  const r = (rgb >> 16) & 0xff
-  const g = (rgb >> 8) & 0xff
-  const b = rgb & 0xff
-  let best: FoodColor = FOOD_COLORS[0]
-  let bestDist = Infinity
-  for (const color of FOOD_COLORS) {
-    const accent = COLOR_HEX[color]
-    const dr = r - ((accent >> 16) & 0xff)
-    const dg = g - ((accent >> 8) & 0xff)
-    const db = b - (accent & 0xff)
-    const dist = dr * dr + dg * dg + db * db
-    if (dist < bestDist) {
-      bestDist = dist
-      best = color
-    }
-  }
-  return best
 }
 
 // ─── Adaptive cognitive meter ────────────────────────────────────────────────
@@ -473,28 +353,6 @@ export function activePoolForRound(round: number, foods: readonly Food[] = FOODS
   return Array.from({ length: ACTIVE_POOL_SIZE }, (_, i) => foods[(shift + i) % foods.length])
 }
 
-/**
- * Guarantee a specific food is in this round's window, by SUBSTITUTING a member
- * of the SAME COLOUR. Rotation means a food sitting at index 0 of the catalog is
- * only inside the 8-wide window a third of the time, so a round that must be
- * about one particular food (the drawn-food callback) cannot just hope. Swapping
- * same-for-same colour is what keeps the "every window has every colour"
- * invariant intact while doing it.
- */
-export function poolWithFood(
-  pool: readonly Food[],
-  foodId: string | undefined,
-  catalog: readonly Food[],
-): Food[] {
-  const next = [...pool]
-  if (foodId === undefined || next.some((f) => f.id === foodId)) return next
-  const wanted = catalog.find((f) => f.id === foodId)
-  if (!wanted) return next
-  const at = next.findIndex((f) => f.color === wanted.color)
-  next[at >= 0 ? at : 0] = wanted
-  return next
-}
-
 // ─── Per-kind difficulty dials (all scale with the meter) ────────────────────
 
 /** How many of one food a count round asks for. */
@@ -670,17 +528,6 @@ function pickColor(pool: Food[], avoid: FoodColor | undefined, rng: Rng): FoodCo
   return pickOne(rng, colors.length > 0 ? colors : all)
 }
 
-/**
- * Does naming one food for this kind mean "I WANT this one"?
- *
- * The drawn-food callback nudge is honoured only for these kinds. It must never
- * reach `not` — which would BAN the child's drawing, the exact opposite of the
- * callback — nor `pattern` / `color`, where a named food is context, not the ask.
- */
-export function kindWantsNamedFood(kind: TaskKind): boolean {
-  return kind === 'single' || kind === 'count' || kind === 'dots'
-}
-
 /** Build a request for the picked kind at the current meter value. */
 function generateRequest(
   kind: TaskKind,
@@ -688,10 +535,8 @@ function generateRequest(
   pool: Food[],
   rng: Rng,
   previous?: FoodRequest,
-  preferFoodId?: string,
 ): FoodRequest {
-  const preferred = kindWantsNamedFood(kind) ? pool.find((f) => f.id === preferFoodId) : undefined
-  const foodPool = preferred ? [preferred] : withoutFood(pool, primaryFoodOf(previous))
+  const foodPool = withoutFood(pool, primaryFoodOf(previous))
   const avoidColor = primaryColorOf(previous)
 
   switch (kind) {
@@ -927,33 +772,14 @@ export interface RoundContext {
    * mode (which forces a cooking task — see kitchenKind) and by the dev/e2e hook.
    */
   forceKind?: TaskKind
-  /**
-   * Nudge the round to be ABOUT this food when the picked kind is one that names
-   * a single food. This is the drawn-food callback — "a few rounds later the
-   * friend asks for the thing you drew, by name" — and it is deliberately a
-   * one-line nudge rather than a new task kind: the emotional payoff costs
-   * nothing mechanically.
-   */
-  preferFoodId?: string
 }
 
 /** Generate one full round: formula-picked kind + always-satisfiable tray. */
 export function generateRound(context: RoundContext, rng: Rng = Math.random): Round {
   const skill = clampSkill(context.skill)
   const taskKind = context.forceKind ?? pickTaskKind(skill, context.recentKinds ?? [], rng)
-  const catalog = context.foods ?? FOODS
-  // The nudge is a total no-op — request AND pool — for a kind that would not
-  // treat the named food as the ask.
-  const nudge = kindWantsNamedFood(taskKind) ? context.preferFoodId : undefined
-  const pool = poolWithFood(activePoolForRound(context.round, catalog), nudge, catalog)
-  const request = generateRequest(
-    taskKind,
-    skill,
-    pool,
-    rng,
-    context.previous,
-    context.preferFoodId,
-  )
+  const pool = activePoolForRound(context.round, context.foods)
+  const request = generateRequest(taskKind, skill, pool, rng, context.previous)
   return {
     round: context.round,
     taskKind,
@@ -1084,11 +910,8 @@ export function isRoundComplete(request: FoodRequest, eaten: readonly string[]):
  * cluster (subitizing), a crossed-out (banned) tile, or the pattern's pulsing
  * empty slot.
  *
- * A food tile carries its `foodId`, not its glyph: the renderer resolves the id
- * to whatever that food actually looks like — a reskin sprite, an emoji strike,
- * or the child's own drawing. (It used to carry the emoji and the bubble mapped
- * it back to an id, which every drawn food would have collided on: they all show
- * the same ✏️ fallback glyph.)
+ * A food tile carries its ID so the renderer can load the matching
+ * illustration or its fallback glyph.
  */
 export interface BubbleItem {
   foodId?: string

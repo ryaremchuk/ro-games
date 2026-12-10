@@ -14,8 +14,7 @@
  */
 import Phaser from 'phaser'
 import { playTone } from '../../shared/audio'
-import { drawingTextureKey } from '../../shared/pixel/drawingTexture'
-import { TRAY_SIZE, drawingIdOf } from './logic'
+import { TRAY_SIZE } from './logic'
 import { BIG_BITE_FOOD_BOOST } from './journey'
 import { artKey } from './art'
 import * as layout from './layout'
@@ -92,18 +91,8 @@ export class Tray {
     return css * this.scene.dpr
   }
 
-  /**
-   * Texture for a food, in preference order: the CHILD'S OWN DRAWING when this
-   * food was commissioned from them, then the shipped reskin sprite, then the
-   * emoji strike. Public — RequestBubble fills its tiles/slots with the same
-   * textures, so the child's art shows up in the thought bubble too.
-   */
+  /** Resolve an illustrated food with a procedural fallback. */
   foodTexture(foodId: string): string {
-    const drawingId = drawingIdOf(foodId)
-    if (drawingId !== null) {
-      const key = drawingTextureKey(drawingId)
-      if (this.scene.textures.exists(key)) return key
-    }
     return this.scene.hasArt(`food-${foodId}`) ? artKey(`food-${foodId}`) : `ftm-food-${foodId}`
   }
 

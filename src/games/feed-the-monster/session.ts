@@ -62,11 +62,8 @@ export const SPECIAL_MODES: readonly SpecialMode[] = ['kitchen', 'conveyor', 'du
 /**
  * 0-based episode at which each special joins the deck.
  *
- * Episode 1 is where the game opens up — the drawing commission unlocks there too
- * (journey.COMMISSION_MIN_EPISODE), so the child meets the pot, the belt and the
- * easel in the same stretch, having spent episode 0 learning the core loop on
- * nothing but the still tray. The duo waits one episode more because it changes
- * who is on stage rather than what the food does.
+ * Episode 0 starts with the still tray. Episode 1 introduces the pot and
+ * conveyor, and Episode 2 adds duos.
  */
 export const MODE_UNLOCK_EPISODE: Record<SpecialMode, number> = {
   kitchen: 1,

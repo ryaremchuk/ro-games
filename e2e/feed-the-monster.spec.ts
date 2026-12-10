@@ -8,6 +8,8 @@ import type { JourneyState } from '../src/games/feed-the-monster/journey'
 import { EPISODES, FRIENDS_PER_EPISODE, GROW_STEPS } from '../src/games/feed-the-monster/journey'
 import { THIEF_UNLOCK_EPISODE, WARMUP_ROUNDS } from '../src/games/feed-the-monster/session'
 import { VISITOR_TAP_MIN_CSS } from '../src/games/feed-the-monster/layout'
+import { gridToDrawing } from '../src/shared/pixel/artStore'
+import { createGrid } from '../src/shared/pixel/grid'
 
 // The liveness polls below carry generous internal deadlines (a throttled
 // headless clock can freeze Phaser for 15s+ mid-celebration), so the default
@@ -177,20 +179,6 @@ async function feedCorrectOnce(page: Page, s: FeedTestState): Promise<void> {
   throw new Error('correct feed never registered after 3 drags')
 }
 
-/**
- * Close an open commission by handing back a blank page.
- *
- * A commission is a journey BEAT, not a round: it lands on the first friend of an
- * episode, which means any spec that feeds through an episode boundary will meet
- * one and find no tray at all. Closing it blank is the child's own no-cost exit,
- * and it leaves the round to proceed normally.
- */
-async function dismissCommission(page: Page): Promise<void> {
-  if ((await readState(page)).commission === null) return
-  await page.evaluate(() => window.__feedTheMonster!.submitDrawing([]))
-  await pollState(page, 'commission closed', (s) => s.commission === null, 20_000)
-}
-
 /** Feed correct foods one-by-one until the round completes and the next lays out. */
 async function feedRound(page: Page): Promise<void> {
   const startRound = (await waitTraySettled(page)).round
@@ -200,7 +188,6 @@ async function feedRound(page: Page): Promise<void> {
     await feedCorrectOnce(page, s)
   }
   await pollState(page, 'next round started', (s) => s.round > startRound, 45_000)
-  await dismissCommission(page)
   await waitTraySettled(page)
 }
 
@@ -1270,117 +1257,44 @@ test('feed: the thief can be shooed in mid-air, before it ever reaches the plate
   expect(after.transitioning).toBe(false)
 })
 
-// ─── The food the child drew ──────────────────────────────────────────────────
+test('feed: legacy food drawings stay in the gallery while feeding starts as usual', async ({
+  page,
+}) => {
+  const grid = createGrid(16)
+  grid.cells[0] = 3
+  const drawing = gridToDrawing(grid, { id: 'legacy-meal', role: 'ftm-food', tag: 'red' })
 
-test('feed: a commissioned drawing becomes a food and is eaten on the spot', async ({ page }) => {
+  await page.goto('./')
+  await page.evaluate((savedDrawing) => {
+    localStorage.setItem('ro-games:art:drawings', JSON.stringify([savedDrawing]))
+    localStorage.setItem(
+      'ro-games:progress:feed-the-monster',
+      JSON.stringify({
+        stars: 7,
+        skill: {},
+        data: { episode: 1, friendsFed: 0, growthStep: 0, commissionEpisode: 0 },
+        lastPlayedAt: Date.now(),
+      }),
+    )
+  }, drawing)
+
   await page.goto('./#/feed-the-monster?e2e')
   await waitForReady(page)
-  await waitTraySettled(page)
-  await page.evaluate(() => window.__feedTheMonster!.setRandomBigBite(false))
-  await page.evaluate(() => window.__feedTheMonster!.wipeDrawnFoods())
+  const state = await waitTraySettled(page)
+  const episode = EPISODES[1]
+  const foodIds = new Set(episode.foods.map((food) => food.id))
+  expect(state.episodeId).toBe(episode.id)
+  expect(state.journey.friendsFed).toBe(0)
+  expect(state.foods).toHaveLength(8)
+  expect(state.foods.every((food) => foodIds.has(food.foodId))).toBe(true)
+  expect(state.bubbleFoodIds.every((id) => id === null || foodIds.has(id))).toBe(true)
+  await expect(page.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0)
+  await expect(page.getByLabel('Level 8', { exact: true })).toBeVisible()
+  await feedCorrectOnce(page, state)
 
-  expect(await page.evaluate(() => window.__feedTheMonster!.forceCommission())).toBe(true)
-  const open = await pollState(page, 'commission open', (s) => s.commission !== null)
-  expect(open.commission!.color).toBeTruthy()
-  // No round is dealt while the pad is up — the friend is waiting to be given
-  // something, not to be fed from a tray.
-  expect(open.foods).toHaveLength(0)
-  await page.screenshot({ path: 'e2e/__screenshots__/feed-commission.png' })
-
-  // Paint something (a synthetic drawing — a spec should not have to paint 40
-  // cells by hand) and hand it over.
-  const submitted = await page.evaluate(() =>
-    window.__feedTheMonster!.submitDrawing([
-      { x: 6, y: 6, color: 3 },
-      { x: 7, y: 6, color: 3 },
-      { x: 6, y: 7, color: 3 },
-      { x: 7, y: 7, color: 3 },
-    ]),
-  )
-  expect(submitted).toBe(true)
-
-  const dealt = await pollState(
-    page,
-    'the drawing landed on the tray as a food',
-    (s) => s.commission === null && s.drawnFoodIds.length === 1 && s.foods.length === 8,
-    30_000,
-  )
-  const drawnId = dealt.drawnFoodIds[0]
-  expect(dealt.foods.map((f) => f.foodId)).toContain(drawnId)
-  const drawn = dealt.foods.find((f) => f.foodId === drawnId)!
-  expect(drawn.correct, 'the child’s drawing is exactly what the friend wants now').toBe(true)
-  await waitTraySettled(page)
-
-  // …and it is eaten, right now, which is the whole emotional payload.
-  const startRound = (await readState(page)).round
-  const target = (await readState(page)).foods.find((f) => f.foodId === drawnId)!
-  await dragToMouth(page, target)
-  await pollState(page, 'the friend ate the drawing', (s) => s.round > startRound, 45_000)
-
-  // It survives a reload: a drawn food is a food from now on.
-  await page.reload()
-  await waitForReady(page)
-  const resumed = await waitTraySettled(page)
-  expect(resumed.drawnFoodIds).toContain(drawnId)
-})
-
-test('feed: the friend asks for a drawing BEFORE the easel arrives', async ({ page }) => {
-  await page.goto('./#/feed-the-monster?e2e')
-  await waitForReady(page)
-  await waitTraySettled(page)
-  await page.evaluate(() => window.__feedTheMonster!.wipeDrawnFoods())
-
-  // The pad is a DOM overlay, so "has it arrived?" is literally "is its hook up?".
-  expect(await page.evaluate(() => window.__pixelPad === undefined)).toBe(true)
-  expect(await page.evaluate(() => window.__feedTheMonster!.forceCommission())).toBe(true)
-
-  // The ASK comes first, alone: the request bubble is showing it, the tray is
-  // cleared, and the easel is nowhere yet. This ordering is the whole point —
-  // opening the pad on the same frame as the ask is what made the beat read as
-  // arbitrary, because the child never saw anybody ask.
-  const asking = await readState(page)
-  expect(asking.commission).not.toBeNull()
-  expect(asking.commission!.phase).toBe('asking')
-  expect(asking.foods, 'nothing to feed — the friend wants something MADE').toHaveLength(0)
-  expect(asking.bubbleTiles, 'the ask is on screen').toBeGreaterThan(0)
-  expect(await page.evaluate(() => window.__pixelPad === undefined)).toBe(true)
-
-  // …and only then does the easel rise.
-  await page.waitForFunction(() => window.__pixelPad !== undefined, undefined, { timeout: 10_000 })
-  const drawing = await readState(page)
-  expect(drawing.commission!.phase).toBe('drawing')
-
-  // It really is an easel, not a bare square: this viewport is an iPad, which is
-  // roomy enough for the full frame + ledge + legs.
-  const pad = await page.evaluate(() => window.__pixelPad!.state())
-  expect(pad.easel, 'the pad wears its frame on an iPad-sized box').not.toBeNull()
-  expect(pad.easel!.border).toBeGreaterThan(0)
-  expect(pad.easel!.ledge).toBeGreaterThan(pad.easel!.border)
-
-  await dismissCommission(page)
-})
-
-test('feed: closing the pad blank costs nothing — the round just proceeds', async ({ page }) => {
-  await page.goto('./#/feed-the-monster?e2e')
-  await waitForReady(page)
-  await waitTraySettled(page)
-  await page.evaluate(() => window.__feedTheMonster!.wipeDrawnFoods())
-
-  expect(await page.evaluate(() => window.__feedTheMonster!.forceCommission())).toBe(true)
-  await pollState(page, 'commission open', (s) => s.commission !== null)
-
-  // An empty grid: the plate fills with an ordinary food and play continues.
-  expect(await page.evaluate(() => window.__feedTheMonster!.submitDrawing([]))).toBe(true)
-  const after = await pollState(
-    page,
-    'an ordinary round was dealt instead',
-    (s) => s.commission === null && s.foods.length === 8,
-    30_000,
-  )
-  expect(after.drawnFoodIds).toHaveLength(0)
-  await waitTraySettled(page)
-  expect((await readState(page)).foods.some((f) => f.correct)).toBe(true)
-  await feedRound(page)
+  await page.goto('./#/drawing')
+  await page.getByRole('button', { name: 'My drawings' }).click()
+  await expect(page.getByRole('button', { name: 'Open drawing legacy-meal' })).toBeVisible()
 })
 
 // ─── The `?dev` panel ─────────────────────────────────────────────────────────
@@ -1396,12 +1310,12 @@ test('feed: closing the pad blank costs nothing — the round just proceeds', as
  *     belt lane, so a duo food spat back was adopted onto a plate and destroyed
  *     when that lane wrapped — a duo missing a food it needs can never finish, and
  *     an unfinished duo never gives `round` back.
- *  2. Every dev force is gated on a live round, and a duo (or a drawing ask) nulls
- *     it — so the whole overlay was a silent no-op for as long as one ran.
+ *  2. Every dev force is gated on a live round, and a duo clears it. The whole overlay
+ *     was a silent no-op for as long as a duo ran.
  *
  * Driven through the real DOM buttons, because the panel is the thing that broke.
  */
-test('feed: the ?dev panel answers every tap, mid-duo and mid-ask', async ({ page }) => {
+test('feed: the ?dev panel answers every tap mid-duo', async ({ page }) => {
   await page.goto('./#/feed-the-monster?dev')
   await waitForReady(page)
   await waitTraySettled(page)
@@ -1421,15 +1335,8 @@ test('feed: the ?dev panel answers every tap, mid-duo and mid-ask', async ({ pag
   expect(belt.duoActive, 'the duo was stood down, not stacked').toBe(false)
   expect(belt.round, 'a real round is live again').toBeGreaterThan(0)
 
-  // Mid-ask it answers too: the easel opens, and a task chip withdraws it.
-  await tap('Draw')
-  await pollState(page, 'the ask is up', (s) => s.commission !== null)
   await tap('count')
-  const solo = await pollState(page, 'ask withdrawn for a solo round', (s) => s.taskKind !== null)
-  expect(solo.commission, 'the easel is gone').toBeNull()
-  expect(solo.conveyorActive, 'and so is the belt').toBe(false)
-  // Withdrawing is not spending: the once-per-episode beat can still fire later.
-  expect(solo.commissionGate.lastEpisode).toBe(-1)
+  await pollState(page, 'classic count round', (s) => s.taskKind === 'count' && !s.conveyorActive)
 
   // Nothing was left half-dressed: the round it dealt is playable.
   await waitTraySettled(page)
@@ -1518,14 +1425,10 @@ test('feed: a session opens on the classic warm-up, then deals a special', async
   await page.goto('./#/feed-the-monster')
   await waitForReady(page)
   await waitTraySettled(page)
-  // Deterministic growth: a big bite (+2) could graduate the friend inside the
-  // warm-up, and a fresh friend is exactly when the drawing ask fires — which
-  // would take a round without spending a setlist slot and shift the boundary.
+  // Disable random growth bonuses while checking the mode order.
   await page.evaluate(() => window.__feedTheMonster!.setRandomBigBite(false))
 
-  // Episode 1 is where the deck first has cards in it (episode 0 is the plain
-  // loop — the next test covers that). friendsFed 1 keeps the drawing ask blocked
-  // on `friend-in-progress`, so the setlist is the only thing choosing modes.
+  // Episode 1 is where the deck first has special modes.
   await forceJourneySettled(page, { episode: 1, friendsFed: 1, growthStep: 0 })
   const opening = await readState(page)
   expect(opening.setlist.unlocked.sort()).toEqual(['conveyor', 'kitchen'])

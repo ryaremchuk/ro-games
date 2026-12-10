@@ -46,7 +46,7 @@ static server serves from root.
 
 Pages serves over HTTPS, which is all a service worker needs. Installing to the
 iPad home screen gives fullscreen standalone launch (escaping Safari's gestures)
-and offline play. Icons are generated from one `public/logo.svg` via
+and offline play. Icons are generated from one `public/ro-star.png` via
 `@vite-pwa/assets-generator`, so there are no hand-maintained PNGs.
 
 ## Status bar: `default`, not `black-translucent`
@@ -59,6 +59,13 @@ screen but never renders there, and no CSS can paint it (iPad both
 orientations, iPhone portrait). `default` places the webview below an opaque
 status bar and it reaches the bottom edge. iOS bakes this setting in at
 Add-to-Home-Screen time, so changing it means re-adding the icon.
+
+The app shell follows `100dvh` and Phaser measures that same shell after CSS
+resizes and on resume. The document background is linen from the first paint.
+[WebKit #316008](https://bugs.webkit.org/show_bug.cgi?id=316008) tracks cases
+where `100lvh` overstates the available height in standalone mode.
+[WebKit #313800](https://bugs.webkit.org/show_bug.cgi?id=313800) tracks the
+strip outside the web view.
 
 ## PWA updates: `prompt` + silent reload on the launcher
 
@@ -193,6 +200,9 @@ survived the next tap on 🗑️.
   one per colour, newest wins. That cap is a learning decision: an uncapped pool
   slowly replaces recognisable food with blobs, and then "give me the two yellow
   ones" stops teaching anything. The retired drawing stays in the gallery forever.
+
+Feed the Monster's drawing request and custom dishes were later retired. The
+gallery still opens drawings saved during those rounds.
 
 ## Feed the Monster: one axis per genuinely different skill
 

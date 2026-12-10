@@ -7,21 +7,9 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
+  background-color: var(--linen-color, #f8e7ca);
   /* Kiosk feel: no rubber-band scroll / pull-to-refresh on iPad. */
   overscroll-behavior: none;
-}
-
-html {
-  /* Document-canvas backstop. On iOS PWAs the layout viewport can come up
-     shorter than the physical screen; the strip below every CSS box is painted
-     with the ROOT element's background (white by default — the "white bar at
-     the bottom"). Use the launcher linen color there so any exposed strip
-     blends in instead of flashing white.
-     The explicit background-COLOR matters separately: iOS 26 Liquid Glass
-     tints its bottom system chrome by sampling background-color (never
-     background-image) off the root and fixed elements — a transparent sample
-     falls back to solid white. */
-  background-color: var(--linen-color);
 }
 
 body {
@@ -32,8 +20,6 @@ body {
     'Segoe UI',
     Roboto,
     sans-serif;
-  /* Transparent so the html backstop shows through any gap. */
-  background: transparent;
   color: #1a1a1a;
   touch-action: manipulation;
   -webkit-user-select: none;
@@ -42,34 +28,15 @@ body {
   -webkit-touch-callout: none;
 }
 
-/* iOS Safari/PWA: `height: 100%` resolves against the ICB, which excludes the
-   bottom safe-area / collapsed-toolbar strip, so the white body background
-   showed through as a bar at the bottom (iPhone/iPad only). Pinning the app to
-   the viewport with fixed positioning tracks the real visible area; combined
-   with viewport-fit=cover it spans the whole screen. */
 #root {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  /* iOS 26 containers with bottom browser chrome (collapsed-toolbar strip)
-     make the ICB the SMALL viewport: `100%` stops above the strip, leaving a
-     dead white bar. Span the shell to the LARGE viewport so the app's own
-     backdrop always reaches the physical bottom edge (fallback chain for
-     older engines)... */
+  right: 0;
+  /* Follow the available area as browser chrome moves. The large viewport can
+     exceed the web app's drawable area in Safari (WebKit #316008). */
   height: 100%;
   height: 100dvh;
-  height: 100lvh;
-  /* No bottom reserve: views span the shell; the home grid keeps its own
-     safe-area padding for the indicator. NOTE (on-device, #/viewport-debug):
-     with a `black-translucent` status bar the standalone webview is sized
-     screen-minus-status-bar but anchored at the top, so a dead strip sat at
-     the bottom OUTSIDE the webview — 100lvh reported the full screen yet
-     never rendered there, and no CSS could paint it. Fixed at the source with
-     `apple-mobile-web-app-status-bar-style: default` in index.html; the lvh
-     chain stays as a harmless in-browser fallback. */
-  /* iOS 26 samples the bottom-edge fixed element's background-color for the
-     home-indicator chrome (see html above) — never leave it transparent. */
   background-color: var(--linen-color);
 }
 

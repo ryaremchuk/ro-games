@@ -1,28 +1,15 @@
-/**
- * Visible-viewport helpers for full-screen canvases.
- *
- * On iOS — especially iOS 26 home-screen PWAs — `window.innerWidth/innerHeight`
- * report the *layout* viewport, which can disagree with what is actually on
- * screen (stale after launch/rotation, or excluding the home-indicator strip).
- * A canvas sized from it gets cropped at the right/bottom edges while plain
- * backgrounds still "look right". `window.visualViewport` reports the region
- * the user really sees, so prefer it and fall back to `window.inner*`.
- */
+/** Phaser and the DOM use the same app shell dimensions, in CSS pixels. */
 export function viewportSize(): { width: number; height: number } {
-  // Canvases must fill the app shell (#root at 100lvh = the physical screen;
-  // portrait iOS 26 cuts the ICB/visualViewport ~44pt short of it, verified
-  // on-device via #/viewport-debug). Width still takes the smaller of the ICB
-  // and visualViewport — the landscape layout viewport over-reports width,
-  // which cropped the right edge of canvases (the corner sun).
+  const shell = document.getElementById('root')
+  if (shell?.clientWidth && shell.clientHeight) {
+    return { width: shell.clientWidth, height: shell.clientHeight }
+  }
+
   const vv = window.visualViewport
-  const icb = document.documentElement
-  const shellHeight = document.getElementById('root')?.clientHeight
+  const doc = document.documentElement
   return {
-    width: Math.max(Math.round(Math.min(vv?.width ?? Infinity, icb.clientWidth)), 1),
-    height: Math.max(
-      Math.round(shellHeight ?? Math.min(vv?.height ?? Infinity, icb.clientHeight)),
-      1,
-    ),
+    width: Math.max(Math.round(vv?.width || doc.clientWidth || window.innerWidth), 1),
+    height: Math.max(Math.round(vv?.height || doc.clientHeight || window.innerHeight), 1),
   }
 }
 
@@ -43,18 +30,27 @@ export function safeAreaInset(side: 'top' | 'bottom' | 'left' | 'right'): number
   return Number.isFinite(px) ? px : 0
 }
 
-/**
- * Subscribe to every event that can change the visible viewport on iOS.
- * `visualViewport` fires resize in standalone-PWA cases where `window` does
- * not (e.g. the viewport settling shortly after launch). Returns unsubscribe.
- */
+/** Reflow when the shell resizes or a cached/suspended page comes back. */
 export function onViewportResize(handler: () => void): () => void {
+  const shell = document.getElementById('root')
+  const observer =
+    shell && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handler) : null
+  if (observer && shell) observer.observe(shell)
+  const resume = () => {
+    if (document.visibilityState === 'visible') handler()
+  }
+
   window.addEventListener('resize', handler)
   window.addEventListener('orientationchange', handler)
+  window.addEventListener('pageshow', handler)
   window.visualViewport?.addEventListener('resize', handler)
+  document.addEventListener('visibilitychange', resume)
   return () => {
+    observer?.disconnect()
     window.removeEventListener('resize', handler)
     window.removeEventListener('orientationchange', handler)
+    window.removeEventListener('pageshow', handler)
     window.visualViewport?.removeEventListener('resize', handler)
+    document.removeEventListener('visibilitychange', resume)
   }
 }

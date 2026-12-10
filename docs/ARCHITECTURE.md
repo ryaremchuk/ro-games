@@ -46,13 +46,10 @@ Shared frame only (`src/shared/`), never shared game logic:
 - `progress.ts` — persists per-game adaptive skill meters and reward stars in
   `localStorage` and is observable (`subscribeProgress`); see "Progress: skill,
   levels, stars" below.
-- `pixel/` — the **pixel pad**, the one piece of shared game-facing UI. It is
-  shared rather than owned by the drawing game because its first consumer opens it
-  as an overlay over a running Phaser scene: the `/drawing` route is a thin studio
-  shell around the same component. `grid.ts` is pure (Bresenham, stroke undo,
-  base64), `artStore.ts` is the child's gallery in `localStorage` queried by
-  `(role, tag)`, and `drawingTexture.ts` is the single place a saved drawing
-  becomes something a Phaser game can draw. See `docs/designs/drawing-pixel-studio.md`.
+- `pixel/` provides the drawing pad for Pixel Studio. `grid.ts` handles grid
+  operations and stroke undo. `artStore.ts` stores the gallery in `localStorage`
+  and preserves role and tag metadata on older drawings. See
+  [Pixel Studio](designs/drawing-pixel-studio.md).
 
 ## Directory map
 
@@ -69,7 +66,7 @@ src/
     audio.ts            Web Audio helpers
     level.ts            single source of visible level (stars + 1 → badge + tile)
     progress.ts         adaptive skill meters + reward stars (localStorage)
-    pixel/              the shared pixel pad (opens over any game)
+    pixel/              the shared pixel pad and gallery
       PixelPad.tsx      the instrument: canvas, rail, undo, done
       grid.ts           pure: Bresenham, stroke undo, encode/decode
       palette.ts        the 15 colours + paper
@@ -81,8 +78,7 @@ src/
     drawing/            the pixel studio (Canvas 2D, wraps shared/pixel)
       DrawingGame.tsx
 public/
-  logo.svg              source image for PWA icons
-  favicon.svg
+  ro-star.png           source image for browser and PWA icons
 ```
 
 ## Adding a game
@@ -193,13 +189,11 @@ _learning_ stick. A mode is an interaction; the ask under it is the learning.
 
 How a round reaches the stage:
 
-1. `startRound` lets the commission (a once-per-episode journey beat) pre-empt
-   everything, then asks the setlist for this round's mode — one call, one answer.
+1. `startRound` asks the setlist for this round's mode and starts a duo when selected.
 2. `dealRound` generates through `logic.generateRound`. A kitchen round forces its
    task kind (`logic.kitchenKind`); every other mode takes the meter's rotation.
-3. `presentRound` puts it on stage. **Every** path that deals a round goes through
-   this one function — the normal loop, the dev/e2e `forceKind`, the commission's
-   own round — so a mode can never be left half-dressed.
+3. `presentRound` applies the solo round to the stage and tray. It serves the
+   normal loop and the dev/e2e `forceKind` path.
 
 Cooking IS a mode. `dish` / `dish-ordered` used to be rows in
 `logic.TASK_REGISTRY`, which made the two axes fight: the pot could only get more
@@ -223,8 +217,8 @@ still read on the narrowest viewport.
 
 ## PWA & hosting
 
-- `vite-plugin-pwa` generates the service worker (autoUpdate) and, via
-  `pwa-assets.config.ts`, all icons from `public/logo.svg`.
+- `vite-plugin-pwa` generates the service worker and builds the browser and PWA
+  icons from `public/ro-star.png` via `pwa-assets.config.ts`.
 - `base: '/ro-games/'` in `vite.config.ts` matches the Pages project path.
   `HashRouter` sidesteps the SPA deep-link 404 on Pages.
 - Offline: the SW precaches the built assets so games run without wifi and the

@@ -72,3 +72,30 @@ test('opening a game and pressing home returns to the launcher', async ({ page }
   await expect(page).toHaveURL(/#\/?$/)
   await expect(page.getByRole('link', { name: 'Slingshot Birds' })).toBeVisible()
 })
+
+test('the game canvas fills the app shell when its visible area changes', async ({ page }) => {
+  await page.setViewportSize({ width: 834, height: 1112 })
+  await page.goto('./')
+  await page.getByRole('link', { name: 'Balloon Pop' }).click()
+
+  const shell = page.locator('#root')
+  const canvas = page.locator('.phaser-game canvas')
+  await expect(canvas).toBeVisible()
+
+  const expectSize = async (width: number, height: number) => {
+    const bounds = { x: 0, y: 0, width, height }
+    await expect.poll(() => shell.boundingBox()).toEqual(bounds)
+    await expect.poll(() => canvas.boundingBox()).toEqual(bounds)
+  }
+
+  await expectSize(834, 1112)
+
+  // Simulate CSS updating the available shell height without a window event.
+  await shell.evaluate((el) => (el.style.height = '1040px'))
+  await expectSize(834, 1040)
+
+  await page.setViewportSize({ width: 1112, height: 834 })
+  await shell.evaluate((el) => el.style.removeProperty('height'))
+  await expectSize(1112, 834)
+  await expect(page.getByRole('button', { name: 'Back to home' })).toBeInViewport()
+})

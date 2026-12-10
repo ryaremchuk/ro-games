@@ -77,37 +77,6 @@ export interface FeedTestState {
   /** Per-friend duo state while a duo is live (else null) — lets a spec feed
    * each mouth the food it wants. */
   duo: DuoState | null
-  /**
-   * The live commission (else null): which colour was asked, whether the ask NAMES
-   * the colour (it does not below the colour-round unlock, where it is simply
-   * "draw anything"), and which half of the beat is playing — `asking` while the
-   * friend is visibly asking and the easel has NOT arrived yet, `drawing` once it
-   * has.
-   */
-  commission: {
-    color: string
-    askColor: boolean
-    phase: 'asking' | 'drawing'
-  } | null
-  /**
-   * Why the drawing ask will or will not fire right now — read straight off the
-   * pure rule (journey.commissionGate), so the dev panel can answer "why did that
-   * not just happen?" without keeping a second copy of the rule.
-   */
-  commissionGate: {
-    /** Colour the rule would ask for right now, or null when nothing is due. */
-    dueColor: string | null
-    /** Which gate said no (null when one is due). */
-    blockedBy: string | null
-    /** Episode index of the last ask offered; −1 = never. */
-    lastEpisode: number
-    /** Does the ask NAME a colour yet, or is it still "draw anything"? */
-    namesColor: boolean
-    /** Colours the child already owns a drawing for, newest first. */
-    ownedColors: string[]
-  }
-  /** Food ids of the child's drawings currently in the rotation (max 6). */
-  drawnFoodIds: string[]
   /** True while this round's food rides the conveyor belt instead of the tray. */
   conveyorActive: boolean
   /** Live belt state while a conveyor round is on stage (else null). */
@@ -314,7 +283,7 @@ export interface FeedTestApi {
   //
   // EVERY force below returns false for exactly one reason — a celebration is in
   // flight (`state().transitioning`), the one chain that must not be severed. A
-  // rare mode holding the stage (a duo, a drawing ask) is stood down first rather
+  // duo holding the stage is stood down first rather
   // than refused, so the overlay is never inert; the panel shows the refusal so a
   // busy game can never read as a broken panel.
   /** Grow/shrink the current friend by delta steps (clamped 0..GROW_STEPS-1). */
@@ -338,23 +307,6 @@ export interface FeedTestApi {
    * left, or a celebration is in flight.
    */
   forceDuo: () => boolean
-
-  // ─── Commissions (the food the child draws) ───────────────────────────────
-  /**
-   * Open the pixel pad with a commission at the next round start, bypassing the
-   * once-per-episode / episode-≥2 journey gate. Returns false when the pad is
-   * already up, or while a celebration is in flight.
-   */
-  forceCommission: () => boolean
-  /**
-   * Submit a synthetic drawing for the open commission so a spec need not paint
-   * 40 cells by hand: `cells` are `{x, y, color}` palette entries on a 16×16
-   * grid, or an empty array to close the pad blank. Returns false when no
-   * commission is open.
-   */
-  submitDrawing: (cells: Array<{ x: number; y: number; color: number }>) => boolean
-  /** Dev: retire every drawn food from the game (the gallery keeps the art). */
-  wipeDrawnFoods: () => boolean
 
   // ─── Conveyor ─────────────────────────────────────────────────────────────
   /**

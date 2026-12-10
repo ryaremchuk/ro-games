@@ -23,13 +23,13 @@ though the design conversations happen in Ukrainian.
 
 ## Queue
 
-| #   | Design                                               | Adds which cognitive axis              | Status                        |
-| --- | ---------------------------------------------------- | -------------------------------------- | ----------------------------- |
-| 1   | [Food conveyor](feed-the-monster-conveyor.md)        | timing, inhibition, sustained scanning | shipped                       |
-| 2   | [Kitchen: build a dish](feed-the-monster-kitchen.md) | sequencing, part–whole composition     | shipped (phase 1)             |
-| 3   | [The thief](feed-the-monster-thief.md)               | sustained attention, go/no-go          | shipped (both phases)         |
-| 4   | [Pixel Studio](drawing-pixel-studio.md)              | fine motor precision + made-by-me art  | shipped (part 1 + commission) |
-| 5   | [Drawn food](feed-the-monster-drawn-food.md)         | production instead of selection        | shipped                       |
+| #   | Design                                               | Adds which cognitive axis              | Status                |
+| --- | ---------------------------------------------------- | -------------------------------------- | --------------------- |
+| 1   | [Food conveyor](feed-the-monster-conveyor.md)        | timing, inhibition, sustained scanning | shipped               |
+| 2   | [Kitchen: build a dish](feed-the-monster-kitchen.md) | sequencing, part–whole composition     | shipped (phase 1)     |
+| 3   | [The thief](feed-the-monster-thief.md)               | sustained attention, go/no-go          | shipped (both phases) |
+| 4   | [Pixel Studio](drawing-pixel-studio.md)              | fine motor precision + made-by-me art  | shipped               |
+| 5   | [Drawn food](feed-the-monster-drawn-food.md)         | production instead of selection        | retired               |
 
 Each shipped design keeps an **"Answered as built"** section at the end: the open
 questions with the decision that was actually made, plus what building it forced
@@ -64,7 +64,7 @@ few seconds and can be peeked at by tapping the friend) is the cheapest working-
 memory axis available and is _not_ written up here only because we agreed on
 these three first. It stays on the list.
 
-## Why #4 and #5 (a pair)
+## Original rationale for #4 and #5
 
 The drawing game is the one game with **no adaptive axis at all** — nothing to
 get better at, nothing measured, and nothing the child makes survives the next

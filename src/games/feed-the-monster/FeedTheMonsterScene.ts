@@ -6,34 +6,25 @@ import { onViewportResize, safeAreaInset, viewportSize } from '../../shared/view
 import {
   ALL_TASK_KINDS,
   DUO_SLOTS_NEEDED,
-  FOOD_COLORS,
   SKILL_MAX,
   SKILL_START,
   SPIT_BACKS_BEFORE_EASE,
   activePoolForRound,
   generateRound,
-  generateTray,
   isRoundComplete,
   kitchenKind,
-  poolWithFood,
   potRemaining,
   requestTotal,
   updateSkill,
   wantsFood,
-  withDrawnFoods,
 } from './logic'
-import type { Food, FoodColor, FoodRequest, Round, TaskKind } from './logic'
+import type { Food, FoodRequest, Round, TaskKind } from './logic'
 import {
   BIG_BITE,
-  COMMISSION_ANNOUNCE_MS,
-  COMMISSION_COLOR_MIN_SKILL,
-  DRAWN_CALLBACK_ROUNDS,
   FRIENDS_PER_EPISODE,
   GROW_STEPS,
   NORMAL_BITE,
   auraIntensity,
-  commissionColor,
-  commissionGate,
   episodeFor,
   feedStep,
   friendColor,
@@ -45,10 +36,6 @@ import {
   shrinkStep,
 } from './journey'
 import type { Episode, JourneyState } from './journey'
-import { gridToDrawing } from '../../shared/pixel/artStore'
-import type { Drawing } from '../../shared/pixel/artStore'
-import { createGrid, paintCell } from '../../shared/pixel/grid'
-import { adoptDrawing, loadDrawnFoods, stampDrawnFood, wipeDrawnFoods } from './drawnFoods'
 import { artEntries, artKey } from './art'
 import type { FeedTestApi } from './testHook'
 import * as layout from './layout'
@@ -196,35 +183,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
   /** The mode the round on stage is playing (the setlist's answer for it). */
   private roundMode: RoundMode = 'classic'
 
-  // ─── Commissions: the food the child drew ──────────────────────────────────
-  /**
-   * The foods the child has drawn that are currently in the rotation — at most
-   * six, one per colour (see drawnFoods.ts). They SUBSTITUTE into the episode
-   * pool rather than extend it, so the "every window has every colour"
-   * satisfiability invariant survives (logic.withDrawnFoods).
-   */
-  private drawnFoods: Food[] = []
-  /**
-   * The live commission, while the pad is open over the scene. The React shell
-   * watches this through the `commission` scene event.
-   */
-  private commission: { color: FoodColor; askColor: boolean; asked: boolean } | null = null
-  /** Episode index of the last commission OFFERED (−1 = never). Persisted. */
-  private lastCommissionEpisode = -1
-  /** The friend nagging for its drawing while the pad is open; cleared on submit. */
-  private impatience?: Phaser.Time.TimerEvent
-  /** Dev overlay: open a commission at the next round start whatever the journey. */
-  private forceCommissionNext = false
-  /**
-   * The drawn food the friend will ask for BY NAME once the countdown runs out —
-   * the emotional payoff of the whole feature, and mechanically just a nudge on
-   * the next count round (logic's RoundContext.preferFoodId).
-   */
-  private callbackFoodId: string | null = null
-  private callbackInRounds = 0
-  /** Turns the completion celebration up for the round that eats a new drawing. */
-  private drawnBiteRound = false
-
   /**
    * The CONVEYOR round mode — the plate row replaced, for that round, by a slow
    * kaiten-sushi loop. Dealt in blocks by the setlist and driven by its OWN
@@ -368,9 +326,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     // Resume the journey exactly where it left off — the long-term
     // progression (friends grown, episodes) survives restarts by design.
     this.journey = journeyFromData(saved.data)
-    this.lastCommissionEpisode = Number.isFinite(saved.data.commissionEpisode)
-      ? saved.data.commissionEpisode
-      : -1
     this.episode = episodeFor(this.journey)
     this.growth = scaleForStep(this.journey.growthStep)
 
@@ -381,10 +336,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
       color: this.friendBodyColor(),
       foodCss: FOOD_CSS,
     })
-
-    // The foods the child drew in earlier sessions come back as foods: textures
-    // registered, catalog entries registered, ready to be asked for.
-    this.drawnFoods = loadDrawnFoods(this, { dpr: this.dpr, foodCss: FOOD_CSS })
 
     this.bgGfx = this.add.graphics().setDepth(0)
     // Full-bleed episode backdrop (bg-<episode>), cover-scaled in layout();
@@ -473,15 +424,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
         foodBoost: this.tray.foodBoost,
         duoActive: this.duoMode.active,
         duo: this.duoMode.active ? this.duoMode.snapshot() : null,
-        commission: this.commission
-          ? {
-              color: this.commission.color,
-              askColor: this.commission.askColor,
-              phase: this.commission.asked ? ('drawing' as const) : ('asking' as const),
-            }
-          : null,
-        commissionGate: this.commissionGateNow(),
-        drawnFoodIds: this.drawnFoods.map((f) => f.id),
         conveyorActive: this.conveyorMode.active,
         conveyor: this.conveyorMode.active ? this.conveyorMode.snapshotState() : null,
         beltSkill: this.beltSkill,
@@ -542,26 +484,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
         this.setBigBite(on)
         return true
       },
-      forceCommission: () => {
-        // Already asking: the pad is up, there is nothing to force.
-        if (this.commission) return false
-        // Needs a LIVE round, like every other mode force: before the first round
-        // is dealt there is still a scheduled startRound in flight, and it would
-        // land on top of the ask (which the announce guard then abandons, leaving
-        // the adult with nothing to look at).
-        if (!this.devTakeStage()) return false
-        this.forceCommissionNext = true
-        // Re-enter the round start so the gate runs now, not next round.
-        this.startRound(this.roundNumber)
-        return this.commission !== null
-      },
-      submitDrawing: (cells) => {
-        if (!this.commission) return false
-        const grid = createGrid(16)
-        for (const cell of cells) paintCell(grid, cell.x, cell.y, cell.color)
-        this.submitCommission(cells.length > 0 ? gridToDrawing(grid) : null)
-        return true
-      },
       forceConveyor: () => {
         if (!this.devTakeStage()) return false
         // This path does not go through startRound, so it stands the outgoing
@@ -586,15 +508,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
         this.roundsSinceLastVisit = 0
         return this.thiefMode.start(this.thiefSkill)
       },
-      wipeDrawnFoods: () => {
-        wipeDrawnFoods()
-        this.drawnFoods = []
-        this.callbackFoodId = null
-        this.lastCommissionEpisode = -1
-        saveData(GAME_ID, { commissionEpisode: -1 })
-        return true
-      },
-
       devRegenerate: () => {
         if (!this.devTakeStage()) return false
         // Dev: re-deal a TRULY RANDOM task across EVERY kind, not gated by the
@@ -647,24 +560,9 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.buildFreshRound({})
   }
 
-  /**
-   * Clear the stage so a dev force can land, and say whether it may.
-   *
-   * The ONLY state it refuses is a celebration in flight: `transitioning` guards a
-   * tween/timer chain whose completion is the single path back to a playable round,
-   * and severing it soft-locks the game. Everything else it RESOLVES instead of
-   * refusing — a duo and a drawing ask both null `round` for as long as they run,
-   * and every force needs a live round, so refusing left the whole `?dev` overlay a
-   * silent no-op for tens of seconds at a time. That is what "the panel stops
-   * responding, no button does anything" was: not a dead panel, a busy game with no
-   * way to say so and no way out.
-   */
+  /** Leave a live solo round ready for the next dev action. */
   private devTakeStage(): boolean {
     if (this.transitioning) return false
-    if (this.commission) {
-      this.withdrawCommission()
-      this.dealRound() // the ask dealt no tray; give the friend a round to be in
-    }
     if (this.duoMode.active) {
       this.duoMode.abort()
       // Rebuild the solo walker at the live journey point and deal it a round —
@@ -707,7 +605,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
       skill: this.skill,
       recentKinds: opts.recentKinds,
       previous: opts.previous,
-      foods: this.episodeFoods(),
+      foods: this.episode.foods,
       forceKind: opts.forceKind,
     })
     this.eaten = []
@@ -958,16 +856,10 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.eaten = []
     this.spitBacks = 0
     this.transitioning = false
-    this.drawnBiteRound = false
     this.standDownModes()
     // A duo grows on its own synchronized curve (journey.duoFeedStep), so a big
     // bite never applies to one — clear the dressing before handing the round over.
     this.setBigBite(false)
-    // A commission is a once-per-episode journey beat and outranks the setlist
-    // entirely: it takes the round without spending a setlist slot, so the block
-    // it interrupted simply resumes afterwards.
-    if (this.tryCommission()) return
-
     // The variety axis: ask the setlist which KIND of round this is. One call per
     // round, and the answer is the whole decision — no per-mode dice left.
     const mode = this.takeSetlistMode()
@@ -1020,7 +912,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
   /**
    * Put the PREVIOUS round's modes away. This is the round boundary's job, and
    * only its job: standing the belt down used to live inside tryInjectConveyor's
-   * declined branch, so every gate that returns early — a commission, a duo —
+   * declined branch, so the early return for a duo
    * skipped it and left the belt riding underneath the new round. Under a duo
    * that is not merely untidy: `tray.homeProvider` still pointed at the belt, so
    * a duo food spat back was adopted onto a lane and then DESTROYED when that
@@ -1042,40 +934,15 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.visitTimer = undefined
   }
 
-  /**
-   * Generate + present the round for the current `roundNumber` in the mode the
-   * setlist chose. Also spends the drawn-food callback when its countdown is up:
-   * the friend asks for the thing the child drew, by name, as an ordinary count
-   * round — which is why the callback overrides the mode's own kind.
-   */
+  /** Generate and present the round in the mode chosen by the setlist. */
   private dealRound(mode: RoundMode = 'classic'): void {
-    let preferFoodId: string | undefined
-    let forceKind: TaskKind | undefined
-    // A KITCHEN round's task is not drawn from the meter's rotation — the mode IS
-    // the task. The meter still sets how hard it runs (parts, and whether order
-    // matters); see logic.kitchenKind.
-    if (mode === 'kitchen') forceKind = kitchenKind(this.skill, Math.random)
-    if (this.callbackFoodId !== null) {
-      if (this.callbackInRounds > 0) this.callbackInRounds--
-      else {
-        preferFoodId = this.callbackFoodId
-        // Force a kind that means "I want THIS one" — the nudge is ignored by
-        // kinds where a named food is context (see logic.generateRequest). It
-        // outranks a kitchen round: the payoff of the whole drawing feature is the
-        // friend asking for the child's own food, and a pot in the way would bury it.
-        forceKind = this.skill >= 1 ? 'count' : 'single'
-        this.callbackFoodId = null
-      }
-    }
-
     const round = generateRound({
       round: this.roundNumber,
       skill: this.skill,
       recentKinds: this.recentKinds,
       previous: this.previousRequest,
-      foods: this.episodeFoods(),
-      forceKind,
-      preferFoodId,
+      foods: this.episode.foods,
+      forceKind: mode === 'kitchen' ? kitchenKind(this.skill, Math.random) : undefined,
     })
     this.recentKinds.push(round.taskKind)
     if (this.recentKinds.length > 6) this.recentKinds.shift()
@@ -1086,7 +953,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
   /**
    * Put a generated round on stage: the food source, the round's furniture and
    * the ask. EVERY path that deals a round goes through here — the normal loop,
-   * the dev/e2e forceKind, the commission's own round — so a mode can never be
+   * and the dev/e2e forceKind — so a mode can never be
    * left half-dressed (forcing a `dish` kind used to deal the round without ever
    * standing the pot up, which made the round unplayable).
    */
@@ -1136,10 +1003,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
           // startRound before this is reached, so the bird simply never joins one.
           // (Letting it would mean teaching `wantsNow` about two mouths, so that the
           // no-fail replacement rule still holds — worth doing, not worth doing here.)
-          busy:
-            this.roundMode === 'conveyor' ||
-            this.roundMode === 'kitchen' ||
-            this.commission !== null,
+          busy: this.roundMode === 'conveyor' || this.roundMode === 'kitchen',
         },
         Math.random,
       )
@@ -1194,196 +1058,10 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
    * @internal Exposed for ThiefMode.
    */
   replacementFood(slot: number): string {
-    const pool = activePoolForRound(this.roundNumber, this.episodeFoods())
+    const pool = activePoolForRound(this.roundNumber, this.episode.foods)
     const spare = pool.filter((f) => !this.wantsNow(f.id))
     const from = spare.length > 0 ? spare : pool
     return from[(slot + this.roundNumber) % from.length].id
-  }
-
-  /**
-   * The episode's food pool with the child's drawings SUBSTITUTED in (never
-   * appended — see logic.withDrawnFoods for why the length is load-bearing).
-   * @internal Exposed for DuoMode via duoGenContext.
-   */
-  private episodeFoods(): readonly Food[] {
-    return this.drawnFoods.length === 0
-      ? this.episode.foods
-      : withDrawnFoods(this.episode.foods, this.drawnFoods)
-  }
-
-  // ─── Commission: "draw me something red" ───────────────────────────────────
-
-  /**
-   * The live trigger state, straight off the pure rule — what the dev panel reads
-   * so an adult on the device can see why the ask did or did not just fire.
-   */
-  private commissionGateNow(): {
-    dueColor: string | null
-    blockedBy: string | null
-    lastEpisode: number
-    namesColor: boolean
-    ownedColors: string[]
-  } {
-    const ownedColors = this.drawnFoods.map((f) => f.color)
-    const gate = commissionGate({
-      journey: this.journey,
-      lastCommissionEpisode: this.lastCommissionEpisode,
-      ownedColors,
-    })
-    return {
-      dueColor: gate.color,
-      blockedBy: gate.blockedBy,
-      lastEpisode: this.lastCommissionEpisode,
-      namesColor: this.skill >= COMMISSION_COLOR_MIN_SKILL,
-      ownedColors,
-    }
-  }
-
-  /**
-   * Offer this episode's commission, if one is due. Returns true when the pad is
-   * taking over the round: no tray is dealt, the bubble shows the ask instead,
-   * and play resumes from `submitCommission`.
-   */
-  private tryCommission(): boolean {
-    // `drawnFoods` is kept newest-first, which is exactly the order the
-    // "refresh the oldest slot" rule needs (see journey.commissionColor).
-    const ownedColors = this.drawnFoods.map((f) => f.color)
-    const forced = this.forceCommissionNext
-    this.forceCommissionNext = false
-    // The dev/e2e force answers only the WHICH-colour half — it deliberately
-    // bypasses the journey gate (episode ≥ 2, once per episode, fresh friend) so
-    // an adult can see the beat on demand in episode 1.
-    const color = forced
-      ? (FOOD_COLORS.find((c) => !ownedColors.includes(c)) ??
-        ownedColors[ownedColors.length - 1] ??
-        FOOD_COLORS[0])
-      : commissionColor({
-          journey: this.journey,
-          lastCommissionEpisode: this.lastCommissionEpisode,
-          ownedColors,
-        })
-    if (color === null) return false
-
-    // Below the colour-round unlock the ask is simply "draw anything" — a colour
-    // the child has not met as a CONCEPT yet is not an ask, it is a riddle.
-    const askColor = this.skill >= COMMISSION_COLOR_MIN_SKILL
-    this.commission = { color, askColor, asked: false }
-    this.round = null
-    // The friend arrives with an EMPTY PLATE: nothing to be fed, only something
-    // to be given. Any leftover food would also be draggable behind the pad.
-    // (The modes themselves are already away — standDownModes runs at the top of
-    // every startRound, which is the only way in here.)
-    this.tray.clearFoods()
-    this.bubbleUi.showCommission(askColor ? color : null)
-    // ANNOUNCE FIRST, then hand the screen over. The friend asks while it is still
-    // the only thing on stage — pencil in the bubble, a lip smack, its own two-note
-    // cue — and only then does the easel rise. Opening the pad on the same frame as
-    // the ask was the whole reason this beat read as arbitrary: the easel arrived
-    // before the child had seen anyone ask for it. Same shape as the big-bite
-    // announcement (see dressBigBite).
-    this.monsterRig.lickLips()
-    this.time.delayedCall(COMMISSION_ANNOUNCE_MS, () => {
-      const live = this.commission
-      if (!live || live.asked) return
-      // A dev world-rebuild dealt a round underneath the ask: abandon it rather
-      // than dropping an easel over a playable tray.
-      if (this.round !== null) {
-        this.commission = null
-        return
-      }
-      live.asked = true
-      this.events.emit('commission', live)
-    })
-    // The easel covers the friend, so "someone is still waiting" has to live in the
-    // strip that stays visible: the ask bubble pulses and chirps. (A lip smack
-    // behind the pad is a signal nobody can see.)
-    this.impatience?.remove()
-    this.impatience = this.time.addEvent({
-      delay: 4200,
-      loop: true,
-      callback: () => this.bubbleUi.nudgeCommission(),
-    })
-    return true
-  }
-
-  /**
-   * Dev-only: withdraw a live ask and close the easel, WITHOUT spending the
-   * episode's commission (the child never did this — an adult did, to get at the
-   * rest of the panel), so the beat can still fire later.
-   */
-  private withdrawCommission(): void {
-    if (!this.commission) return
-    this.commission = null
-    this.impatience?.remove()
-    this.impatience = undefined
-    this.events.emit('commission', null)
-  }
-
-  /**
-   * The child pressed done. A drawing becomes a food and is eaten right now with
-   * the celebration turned up; a blank page costs nothing at all — the plate
-   * fills with an ordinary food and the round proceeds, and the ask comes back
-   * next episode.
-   * @internal Called by FeedTheMonsterGame's pad overlay.
-   */
-  submitCommission(drawing: Drawing | null): void {
-    if (!this.commission) return
-    const { color, askColor } = this.commission
-    this.commission = null
-    this.impatience?.remove()
-    this.impatience = undefined
-    // Asked once per episode whatever the answer: dismissing is two taps, and
-    // the day the child says yes is the day the feature works.
-    this.lastCommissionEpisode = this.journey.episode
-    saveData(GAME_ID, { commissionEpisode: this.lastCommissionEpisode })
-    this.events.emit('commission', null)
-
-    const food = drawing ? this.adoptCommission(drawing, askColor ? color : undefined) : null
-    if (!food) {
-      this.dealRound()
-      return
-    }
-
-    // Eat it on the spot: one drawn food, nothing else wanted. Built directly
-    // (not through the kind registry) because the ONE thing this round must do is
-    // put the child's drawing on the tray — five seconds from pencil to chomp.
-    this.drawnBiteRound = true
-    this.callbackFoodId = food.id
-    this.callbackInRounds = DRAWN_CALLBACK_ROUNDS
-    this.dealNamedRound(food.id, 1)
-  }
-
-  /** File a finished commission, register it, and put it in the rotation. */
-  private adoptCommission(drawing: Drawing, asked?: FoodColor): Food | null {
-    const provisional = adoptDrawing(this, drawing, {
-      dpr: this.dpr,
-      foodCss: FOOD_CSS,
-      color: asked,
-    })
-    if (!provisional) return null
-    // Stamp the effective colour so "six slots, one per colour" stays exact — the
-    // ask when there was one, the drawing's own modal colour otherwise.
-    stampDrawnFood(drawing, provisional.color)
-    // Newest first (matches artStore.newestPerTag, and drives which slot a later
-    // commission refreshes once all six colours are owned).
-    this.drawnFoods = [provisional, ...this.drawnFoods.filter((f) => f.color !== provisional.color)]
-    return provisional
-  }
-
-  /** A plain "N of this food" round about one specific food, tray guaranteed. */
-  private dealNamedRound(foodId: string, count: number): void {
-    const request: FoodRequest = { kind: 'count', entries: [{ foodId, count }] }
-    const pool = poolWithFood(
-      activePoolForRound(this.roundNumber, this.episodeFoods()),
-      foodId,
-      this.episodeFoods(),
-    )
-    this.presentRound({
-      round: this.roundNumber,
-      taskKind: count === 1 ? 'single' : 'count',
-      request,
-      tray: generateTray(request, pool, Math.random),
-    })
   }
 
   // ─── Big bite ──────────────────────────────────────────────────────────────
@@ -1419,7 +1097,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
 
   /** @internal Round-generation context DuoMode feeds to generateDuoRound. */
   duoGenContext(): { round: number; skill: number; foods: readonly Food[] } {
-    return { round: this.roundNumber, skill: this.skill, foods: this.episodeFoods() }
+    return { round: this.roundNumber, skill: this.skill, foods: this.episode.foods }
   }
 
   /** @internal Bank a completed duo round into the adaptive meter, exactly like
@@ -1636,22 +1314,12 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
       this.time.delayedCall(150 + i * 40, () => this.tray.fadeOutFood(food))
     })
 
-    // Burp + confetti. Eating a brand-new DRAWING gets a bigger reaction than
-    // any normal bite — that beat ("I made this and it got used, now") is the
-    // whole emotional payload of the commission, so it must not read as ordinary.
     const mp = this.monsterPos()
-    const drawnBite = this.drawnBiteRound
     this.time.delayedCall(250, () => {
       playTone(98, 220, 'sawtooth', 0.09)
       this.time.delayedCall(170, () => playTone(78, 190, 'sawtooth', 0.07))
-      this.confetti.explode(drawnBite ? 110 : 60, mp.x, mp.y - this.bodyR * this.growth)
-      this.monsterRig.beHappy(drawnBite ? 1600 : 900) // laugh with the confetti (guards its own revert on rebuild)
-      if (drawnBite) {
-        this.stars.explode(24, mp.x, mp.y - this.bodyR * this.growth)
-        ;[523, 659, 784, 1047, 1319].forEach((freq, i) =>
-          this.time.delayedCall(180 + i * 110, () => playTone(freq, 200, 'triangle', 0.11)),
-        )
-      }
+      this.confetti.explode(60, mp.x, mp.y - this.bodyR * this.growth)
+      this.monsterRig.beHappy(900)
     })
 
     // Round fed = level passed: one persistent star on the launcher tile.

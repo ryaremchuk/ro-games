@@ -15,7 +15,7 @@
 import Phaser from 'phaser'
 import { playTone } from '../../shared/audio'
 import { COLOR_HEX, bubbleItems, grayedBubbleItems, requestTotal } from './logic'
-import type { FoodColor, FoodRequest } from './logic'
+import type { FoodRequest } from './logic'
 import * as layout from './layout'
 import * as textures from './textures'
 import type FeedTheMonsterScene from './FeedTheMonsterScene'
@@ -174,63 +174,6 @@ export class RequestBubble {
    * bubbles instead, so the solo panel stands down while a duo is on stage. */
   setHidden(hidden: boolean): void {
     this.bubble.setVisible(!hidden)
-  }
-
-  /**
-   * The COMMISSION ask: a pencil and, once colour rounds are in rotation, a blot
-   * of the colour being asked for. No food tiles, nothing to feed — the panel is
-   * saying "make something" instead of "bring me something", and the colour is
-   * held on screen so it registers before the pad slides up.
-   *
-   * `color` is null below the colour-round unlock, where the ask is simply
-   * "draw anything".
-   */
-  showCommission(color: FoodColor | null): void {
-    this.clearTiles()
-    this.bubble.setVisible(true)
-
-    const tile = this.px(BUBBLE_ITEM_CSS + 22)
-    const itemW = this.px(BUBBLE_ITEM_CSS + 14)
-    const count = color === null ? 1 : 2
-    this.drawPanel(count * itemW + this.px(52))
-    this.reposition()
-
-    const pencil = this.scene.addMark(-((count - 1) / 2) * itemW, 0, 'pencil', tile * 0.9)
-    this.bubble.add(pencil)
-    this.bubblePics.push(pencil)
-    this.pulse(pencil)
-
-    if (color !== null) {
-      const blot = this.addSplash(itemW / 2, tile, COLOR_HEX[color])
-      this.bubble.add(blot)
-      this.bubblePics.push(blot)
-      this.pulse(blot)
-    }
-
-    this.popBubble()
-    // Two rising notes — "make me one", distinct from every count cue.
-    playTone(587, 150, 'triangle', 0.1)
-    this.scene.time.delayedCall(180, () => playTone(880, 200, 'triangle', 0.1))
-  }
-
-  /**
-   * "I am still waiting" while the easel covers the friend. The bubble is in the
-   * one strip the pad leaves alone, so the nudge has to happen HERE — a lip smack
-   * behind the pad is a signal nobody can see. Deliberately gentle: a curious
-   * chirp, not a hurry-up.
-   */
-  nudgeCommission(): void {
-    if (!this.bubble.visible) return
-    for (const pic of this.bubblePics) this.pulse(pic)
-    this.scene.tweens.add({
-      targets: this.bubble,
-      scale: { from: this.bubble.scale, to: this.bubble.scale * 1.07 },
-      duration: 220,
-      yoyo: true,
-      ease: 'Sine.easeInOut',
-    })
-    playTone(659, 120, 'sine', 0.06)
-    this.scene.time.delayedCall(150, () => playTone(784, 140, 'sine', 0.05))
   }
 
   /** Tear down the current tiles + decorations (shared by every show*). */
