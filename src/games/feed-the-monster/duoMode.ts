@@ -342,17 +342,7 @@ export class DuoMode {
     this.scene.tray.foods = this.scene.tray.foods.filter((f) => f !== img)
     img.destroy()
 
-    friend.rig.setMouthOpen(0, 70)
-    const g = duoScaleForStep(this.step)
-    this.scene.tweens.add({
-      targets: friend.rig.container,
-      scaleX: g * 1.18,
-      scaleY: g * 0.84,
-      duration: 90,
-      yoyo: true,
-      ease: 'Quad.easeOut',
-      onComplete: () => friend.rig.container.setScale(g),
-    })
+    friend.rig.chew()
     playTone(196, 70, 'square', 0.08)
     const step = Math.min(friend.eaten.length - 1, PENTA.length - 1)
     this.scene.time.delayedCall(120, () => playTone(PENTA[step], 170, 'sine', 0.12))

@@ -3,6 +3,8 @@ import { playTone } from '../../shared/audio'
 import { addStars, loadProgress, saveSkill, sessionStart } from '../../shared/progress'
 import { onViewportResize, viewportSize } from '../../shared/viewport'
 import beachUrl from './art/felt-beach.webp'
+import cloudUrl from '../../shared/art/felt-cloud.webp'
+import sunUrl from '../odd-one-out/art/sun.webp'
 import {
   BALLOON_COLORS,
   BALLOON_SHAPES,
@@ -22,27 +24,19 @@ import type { BalloonSpec, RoundPlan, SkillPair, TaskId } from './logic'
 /** Registry id — also the key the shared progress store files this under. */
 const GAME_ID = 'balloon-pop'
 
-/**
- * AI-generated sprites (see .claude/skills/art-atlas-slice). Adding art =
- * dropping a PNG here; the glob picks it up and preload() registers it under
- * its `bp-*` key. Balloons are white and engine-tinted per palette color.
- */
-const ART_URLS = import.meta.glob('./art/*.png', {
+/** Felt balloon silhouettes are neutral so palette tints remain interchangeable. */
+const ART_URLS = import.meta.glob('./art/*.webp', {
   eager: true,
   query: '?url',
   import: 'default',
 }) as Record<string, string>
 
-/** art/<file>.png → texture key. Balloons map by shape name below. */
+/** art/<file>.webp → texture key. Balloons map by shape name below. */
 const ART_KEYS: Record<string, string> = {
   'crab-body': 'bp-crab',
   'crab-claw': 'bp-claw',
   'crab-eye': 'bp-eye',
   'crab-platform': 'bp-platform',
-  sun: 'bp-sun',
-  'cloud-a': 'bp-cloud-0',
-  'cloud-b': 'bp-cloud-1',
-  'cloud-c': 'bp-cloud-2',
   sign: 'bp-sign',
 }
 
@@ -78,11 +72,11 @@ const DISC_R = 36
 // Claw shoulder joint, css px relative to the crab's center. Claws pivot at
 // their arm ROOT (origin set into the arm's end), planted on the body's upper
 // sides, pincers up — so they stay attached whatever the pose or wave angle.
-const CLAW_X = 48
-const CLAW_Y = -26
+const CLAW_X = 43
+const CLAW_Y = -4
 /** Arm-root position inside the (unflipped) claw sprite, origin fractions. */
-const CLAW_ROOT_X = 0.22
-const CLAW_ROOT_Y = 0.82
+const CLAW_ROOT_X = 0.12
+const CLAW_ROOT_Y = 0.92
 /** How far a claw swings (degrees) during the celebration wave. */
 const CLAW_WAVE = 34
 
@@ -185,8 +179,10 @@ export default class BalloonPopScene extends Phaser.Scene {
 
   preload(): void {
     this.load.image('bp-beach', beachUrl)
+    this.load.image('bp-cloud', cloudUrl)
+    this.load.image('bp-sun', sunUrl)
     for (const [path, url] of Object.entries(ART_URLS)) {
-      const name = path.replace('./art/', '').replace('.png', '')
+      const name = path.replace('./art/', '').replace('.webp', '')
       const key = ART_KEYS[name] ?? (name.startsWith('balloon-') ? `bp-${name}` : null)
       if (key) this.load.image(key, url)
     }
@@ -389,12 +385,12 @@ export default class BalloonPopScene extends Phaser.Scene {
 
     // Drifting clouds. Easter egg: tap a cloud → it puffs and rains tiny stars.
     const cloudDefs = [
-      { tex: 'bp-cloud-0', widthCss: 190, yFrac: 0.3, xFrac: 0.2, speedCss: 4 },
-      { tex: 'bp-cloud-1', widthCss: 150, yFrac: 0.52, xFrac: 0.68, speedCss: 6 },
-      { tex: 'bp-cloud-2', widthCss: 220, yFrac: 0.7, xFrac: 0.42, speedCss: 5 },
+      { widthCss: 190, yFrac: 0.3, xFrac: 0.2, speedCss: 4 },
+      { widthCss: 150, yFrac: 0.52, xFrac: 0.68, speedCss: 6 },
+      { widthCss: 220, yFrac: 0.7, xFrac: 0.42, speedCss: 5 },
     ]
     for (const def of cloudDefs) {
-      const img = this.add.image(0, 0, def.tex).setDepth(2).setAlpha(0.9)
+      const img = this.add.image(0, 0, 'bp-cloud').setDepth(2).setAlpha(0.9)
       img.displayWidth = this.px(def.widthCss)
       img.scaleY = img.scaleX
       const baseScale = img.scaleX
@@ -443,11 +439,11 @@ export default class BalloonPopScene extends Phaser.Scene {
     }
     // Stalk eyes peek over the top of the body; the stalk root stays tucked
     // behind it so small tracking offsets never detach the eye.
-    const eyeLeft = this.add.image(-this.px(20), -this.px(60), 'bp-eye')
-    const eyeRight = this.add.image(this.px(20), -this.px(60), 'bp-eye')
+    const eyeLeft = this.add.image(-this.px(20), -this.px(46), 'bp-eye')
+    const eyeRight = this.add.image(this.px(20), -this.px(46), 'bp-eye')
     this.crabEyes = [eyeLeft, eyeRight]
     for (const eye of this.crabEyes) {
-      eye.displayHeight = this.px(42)
+      eye.displayHeight = this.px(32)
       eye.scaleX = eye.scaleY
     }
     this.crabEyeBaseScale = eyeLeft.scaleY

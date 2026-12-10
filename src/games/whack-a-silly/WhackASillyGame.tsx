@@ -11,14 +11,14 @@ import WhackASillyScene from './WhackASillyScene'
  * (pure, tested).
  *
  * Hi-DPI: the canvas is backed at physical pixels (css × dpr) and scaled
- * down via zoom so emoji textures and vector art stay crisp on retina iPads.
+ * down via zoom so textures stay crisp on retina iPads.
  * The scene relayouts itself on window resize/orientation change.
  */
 export default function WhackASillyGame() {
   const dpr = Math.min(window.devicePixelRatio || 1, 3)
   const vp = viewportSize()
   const config: Omit<Phaser.Types.Core.GameConfig, 'parent'> = {
-    type: Phaser.AUTO,
+    type: Phaser.CANVAS,
     backgroundColor: '#BDE3FF',
     scale: {
       mode: Phaser.Scale.NONE,

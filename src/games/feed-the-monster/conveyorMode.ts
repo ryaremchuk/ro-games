@@ -53,7 +53,6 @@ import {
   traverseMs,
 } from './belt'
 import type { BeltDials, BeltLaneSnapshot } from './belt'
-import { artKey } from './art'
 import * as layout from './layout'
 import type { ConveyorLaneState, ConveyorState } from './testHook'
 import type FeedTheMonsterScene from './FeedTheMonsterScene'
@@ -548,7 +547,8 @@ export class ConveyorMode {
     // the belt look like it was losing pieces of itself; an emptied plate going
     // round is both better UI and the promise that it will be refilled.
     lane.plate.setPosition(at.x, at.y + this.px(12))
-    this.dressPlate(lane.plate, pitch)
+    const plateWidth = pitch * PLATE_W_MUL
+    lane.plate.setDisplaySize(plateWidth, plateWidth * 0.55)
 
     const food = lane.food
     if (!food) return
@@ -562,20 +562,6 @@ export class ConveyorMode {
     // out) is owned by the tray — the belt must not fight it.
     if (food === this.scene.tray.dragged || this.scene.tray.isAnimating(food)) return
     food.setPosition(at.x, at.y)
-  }
-
-  /** Skin one belt plate: the episode's doily marker, or the plate fallback. */
-  private dressPlate(plate: Phaser.GameObjects.Image, pitch: number): void {
-    const w = pitch * PLATE_W_MUL
-    const marker = `marker-${this.scene.episode.id}`
-    if (this.scene.hasArt(marker)) {
-      if (plate.texture.key !== artKey(marker)) plate.setTexture(artKey(marker))
-      plate.setDisplaySize(w, w * 0.5)
-    } else {
-      const dish = this.scene.look('plate', 'ftm-plate')
-      if (plate.texture.key !== dish) plate.setTexture(dish)
-      plate.setDisplaySize(w, w * 0.55)
-    }
   }
 
   /** Re-anchor the belt furniture after a resize / orientation change. */

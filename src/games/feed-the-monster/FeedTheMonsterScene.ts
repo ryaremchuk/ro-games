@@ -158,7 +158,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
    * The long-term journey stage (grown-friends lineup + every between-round
    * celebration sequence). Owns its own display objects (the minis + their
    * idle-glance pupils); reads live scene state through the passed `this`.
-   * @internal Exposed for MonsterRig (its scheduleBlink reads stage.miniPupils).
    * See ./journeyStage.
    */
   readonly stage = new JourneyStage(this)
@@ -388,7 +387,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.drawnFoods = loadDrawnFoods(this, { dpr: this.dpr, foodCss: FOOD_CSS })
 
     this.bgGfx = this.add.graphics().setDepth(0)
-    // Full-bleed episode backdrop (bg-<episode>.png), cover-scaled in layout();
+    // Full-bleed episode backdrop (bg-<episode>), cover-scaled in layout();
     // the gradient beneath stays as the fallback and edge filler.
     this.bgImage = this.add.image(0, 0, '__DEFAULT').setDepth(0).setVisible(false)
     this.bgFabric = this.add
@@ -908,7 +907,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.bgFabric
       .setPosition(w / 2, h / 2)
       .setScale(clothScale)
-      .setVisible(this.episode.id !== 'garden')
+      .setVisible(!this.hasArt(bgArt))
 
     // A duo positions its two friends (+ their bubbles); a solo round its one.
     if (this.duoMode.active) {
@@ -1542,17 +1541,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     this.tray.foods = this.tray.foods.filter((f) => f !== img)
     img.destroy()
 
-    // Chomp: mouth snaps shut + squash & stretch (volume conserved).
-    this.monsterRig.setMouthOpen(0, 70)
-    this.tweens.add({
-      targets: this.monsterRig.container,
-      scaleX: this.growth * 1.18,
-      scaleY: this.growth * 0.84,
-      duration: 90,
-      yoyo: true,
-      ease: 'Quad.easeOut',
-      onComplete: () => this.monsterRig.container.setScale(this.growth),
-    })
+    this.monsterRig.chew()
 
     // Crunch burst, then the ascending count beep (descriptive feedback).
     playTone(196, 70, 'square', 0.08)

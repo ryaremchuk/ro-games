@@ -1,4 +1,5 @@
 import Phaser from 'phaser'
+import sleepMoon from '../../shared/art/felt-moon.webp'
 import { playTone } from '../../shared/audio'
 import { setLevelHidden } from '../../shared/level'
 import { addStars } from '../../shared/progress'
@@ -201,6 +202,7 @@ export default class SlingshotScene extends Phaser.Scene {
 
   preload(): void {
     preloadWorkshopArt(this.load)
+    this.load.image('sl-zzz', sleepMoon)
   }
 
   create(): void {
@@ -376,20 +378,6 @@ export default class SlingshotScene extends Phaser.Scene {
   // ─── Static (size-independent) textures ────────────────────────────────────
 
   private makeStaticTextures(): void {
-    this.graphicsTexture('sl-zzz', 31, 25, (g) => {
-      const z = (x: number, y: number, width: number) => {
-        g.beginPath()
-        g.moveTo(this.px(x), this.px(y))
-        g.lineTo(this.px(x + width), this.px(y))
-        g.lineTo(this.px(x), this.px(y + width))
-        g.lineTo(this.px(x + width), this.px(y + width))
-        g.strokePath()
-      }
-      g.lineStyle(this.px(1.8), 0xfff0d6)
-      z(2, 18, 4)
-      z(9, 10, 6)
-      z(18, 2, 9)
-    })
     this.graphicsTexture('sl-dot', 12, 12, (g) => {
       g.fillStyle(0xffffff)
       g.fillCircle(this.px(6), this.px(6), this.px(3.7))
@@ -809,6 +797,7 @@ export default class SlingshotScene extends Phaser.Scene {
     img.setStatic(true).setAlpha(0).setDepth(16)
     const zzz = this.add
       .image(img.x, img.y - rPx * 1.4, 'sl-zzz')
+      .setDisplaySize(this.px(21), this.px(21))
       .setDepth(17)
       .setAlpha(0)
     const piggy: Piggy = { img, zzz, freed: false, rPx }

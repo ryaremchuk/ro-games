@@ -619,7 +619,7 @@ export default function PixelPad({
             <PadIcon name="tool-undo" fallback="↩︎" />
           </button>
           <button type="button" aria-label="New page" onClick={clear} style={toolStyle()}>
-            <PadIcon name="tool-trash" fallback="🗑️" />
+            <PadIcon name="studio-page" fallback="📄" />
           </button>
         </div>
         <div style={swatchZone}>
@@ -635,7 +635,8 @@ export default function PixelPad({
                   ...styles.swatch,
                   width: layout.swatch,
                   height: layout.swatch,
-                  background: PALETTE[index],
+                  background: `radial-gradient(ellipse at 25% 12%, #fff8e84d, transparent 65%), ${PALETTE[index]}`,
+                  boxShadow: 'inset 0 -4px 5px #3421313d, 0 2px 2px #603c4b2e',
                   outline: active ? '4px solid #fff' : '2px solid rgba(0,0,0,0.18)',
                   transform: active ? 'scale(1.06)' : 'none',
                 }}
@@ -739,24 +740,23 @@ const styles: Record<string, CSSProperties> = {
     alignItems: 'center',
     gap: 10,
   },
-  // Wood tones taken from the pad's OWN palette (#b08968 / #6b4f3a) so the easel
-  // is painted in colours the child can also paint with.
+  // The commission sits in a muted, fabric-bound easel.
   easelFrame: {
     position: 'absolute',
-    background: 'linear-gradient(158deg, #c9a483 0%, #b08968 46%, #8f6b4c 100%)',
+    background: 'linear-gradient(158deg, #d1a2a9 0%, #ab798b 46%, #7e526f 100%)',
     boxShadow: '0 14px 34px rgba(0,0,0,0.26), inset 0 2px 0 rgba(255,255,255,0.34)',
     pointerEvents: 'none',
   },
   easelLedge: {
     position: 'absolute',
-    background: 'linear-gradient(180deg, #d0ab88 0%, #a87f5c 58%, #7d5c40 100%)',
+    background: 'linear-gradient(180deg, #d0a6ad 0%, #a87a8e 58%, #755066 100%)',
     boxShadow: '0 10px 22px rgba(0,0,0,0.24), inset 0 2px 0 rgba(255,255,255,0.42)',
     pointerEvents: 'none',
   },
   easelLeg: {
     position: 'absolute',
     transformOrigin: 'top center',
-    background: 'linear-gradient(180deg, #8a6a4d 0%, #6b4f3a 100%)',
+    background: 'linear-gradient(180deg, #885c73 0%, #693f58 100%)',
     boxShadow: '0 4px 10px rgba(0,0,0,0.22)',
     pointerEvents: 'none',
   },

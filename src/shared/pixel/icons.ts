@@ -30,8 +30,6 @@ export type PadIconName =
   | 'studio-album'
   | 'tool-eraser'
   | 'tool-undo'
-  | 'tool-trash'
-  | 'tool-gallery'
   | 'tool-done'
   | 'grid-coarse'
   | 'grid-medium'

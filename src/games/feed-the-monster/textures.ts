@@ -456,8 +456,7 @@ export function buildSceneTextures(
   monsterTexture(scene, opts.color, opts.bodyR)
 
   // Plate under each tray food, and under every dish riding the belt. The
-  // FALLBACK look: an `art/plate.png` takes over through scene.look(), and an
-  // episode's `marker-<id>` doily outranks both (see tray.dressPlate).
+  // Fallback for the stoneware dish registered through scene.look().
   if (!scene.textures.exists('ftm-plate')) {
     const pr = px(42)
     const g = scene.add.graphics()

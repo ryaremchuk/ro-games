@@ -153,26 +153,17 @@ export class Tray {
     }
   }
 
-  /** Skin one tray slot: the episode's marker sprite, or the plate fallback.
-   * Sized to the current slot (plateWidth) so the row reflows responsively. */
+  /** Fit the stoneware dish to the slot, foreshortened on the table. */
   dressPlate(plate: Phaser.GameObjects.Image): void {
-    const w = layout.plateWidth(this.scene.metrics())
-    const marker = `marker-${this.scene.episode.id}`
-    if (this.scene.hasArt(marker)) {
-      if (plate.texture.key !== artKey(marker)) plate.setTexture(artKey(marker))
-      plate.setDisplaySize(w, w * 0.5) // marker art is a 2:1 doily oval
-    } else {
-      const dish = this.scene.look('plate', 'ftm-plate')
-      if (plate.texture.key !== dish) plate.setTexture(dish)
-      plate.setDisplaySize(w, w * 0.55) // round dish, foreshortened into an oval
-    }
+    const width = layout.plateWidth(this.scene.metrics())
+    plate.setDisplaySize(width, width * 0.55)
     plate.setData('baseSX', plate.scaleX)
     plate.setData('baseSY', plate.scaleY)
   }
 
   /**
    * Re-anchor one tray slot to its layout position: the big-bite glow, then the
-   * plate (reskinned — the episode may have changed since the last layout).
+   * the dish.
    * The glow pools slightly above the plate so it lights the food, not the floor.
    */
   placeSlot(index: number, slot: layout.XY): void {

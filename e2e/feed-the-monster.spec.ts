@@ -813,7 +813,13 @@ for (const kind of ['dish', 'dish-ordered'] as const) {
     await dragToMouth(page, raw)
     await pollState(page, 'raw part refused', (s) => s.spitBacks >= 1, 20_000)
     expect((await readState(page)).kitchen!.contents).toEqual([])
-    await pollState(page, 'tray restored', (s) => s.foods.length === 8, 20_000)
+    await pollState(
+      page,
+      'the rejected part is back on its plate',
+      (s) =>
+        s.foods.some((f) => f.foodId === raw.foodId && f.xCss === raw.xCss && f.yCss === raw.yCss),
+      20_000,
+    )
 
     // Now cook it: drop each wanted part into the pot.
     for (let guard = 0; guard < 8; guard++) {

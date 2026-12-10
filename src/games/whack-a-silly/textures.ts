@@ -1,16 +1,14 @@
 /**
  * Procedural scenery + hole textures for Whack-a-Silly. Everything here is
  * generated at runtime (Graphics → generateTexture, or a 2D canvas) at physical
- * pixels so it stays crisp on retina iPads — there are no binary art assets.
+ * pixels so it stays crisp on retina iPads. Cutout sprites are loaded separately.
  *
  * `px(css)` converts css units to backing pixels (css × dpr); the scene owns it.
  * Each maker is idempotent (guards on `textures.exists`) so a StrictMode double
  * mount or a resize never rebuilds a texture twice. Texture keys are `was-*`.
  *
- * The hole is drawn as a "depth sandwich" (no geometry mask — Phaser's mask on a
- * Container is flaky): a back plate with the dark interior sits behind the
- * critter, a grass skirt and a front dirt lip sit in front, so a critter truly
- * emerges from *inside* the hole instead of popping out from behind it.
+ * The dark interior sits behind the cropped critter and the near rim sits
+ * in front, so the critter springs out of the opening.
  */
 import Phaser from 'phaser'
 
@@ -31,15 +29,6 @@ export const MOUND_GEOM = {
   lipH: 96,
 } as const
 
-// Dirt palette (fixed — the mound is never tinted).
-const DIRT = 0xb08968
-const DIRT_MID = 0xbf9974
-const DIRT_DARK = 0x8a6a4f
-const RIM_HILITE = 0xe6cba0
-const HOLE_1 = 0x6f5240
-const HOLE_2 = 0x5a4232
-const HOLE_3 = 0x40301f
-
 function traceEllipse(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -51,41 +40,53 @@ function traceEllipse(
   ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
 }
 
-/**
- * Back plate: the raised dirt rim + the dark hole interior (layered ellipses
- * receding to near-black). Drawn at BAND+0, behind the critter — the critter
- * rises out of this dark opening. The lower half is hidden by the grass skirt.
- */
+function stitchRim(
+  ctx: CanvasRenderingContext2D,
+  px: Px,
+  cx: number,
+  cy: number,
+  start: number,
+  end: number,
+): void {
+  const { holeRx, holeRy } = MOUND_GEOM
+  ctx.save()
+  ctx.strokeStyle = '#f0ceab'
+  ctx.lineWidth = px(1.8)
+  ctx.lineCap = 'round'
+  ctx.setLineDash([px(4), px(4)])
+  ctx.beginPath()
+  ctx.ellipse(cx, cy, px(holeRx + 4), px(holeRy + 4), 0, start, end)
+  ctx.stroke()
+  ctx.restore()
+}
+
+/** The soft dark opening sits behind the rising toy. */
 export function makeMoundBackTexture(scene: Phaser.Scene, px: Px): void {
   if (scene.textures.exists('was-mound-back')) return
-  const g = scene.add.graphics()
   const { W, H, holeCy, holeRx, holeRy } = MOUND_GEOM
-  const cx = px(W / 2)
+  const w = px(W)
+  const h = px(H)
+  const texture = scene.textures.createCanvas('was-mound-back', w, h)
+  if (!texture) return
+  const ctx = texture.getContext()
+  const cx = w / 2
   const cy = px(holeCy)
 
-  // Raised dirt rim: stacked ellipses, darkest at the base, to fake a lip.
-  g.fillStyle(DIRT_DARK, 1)
-  g.fillEllipse(cx, cy + px(6), px(holeRx * 2 + 34), px(holeRy * 2 + 30))
-  g.fillStyle(DIRT, 1)
-  g.fillEllipse(cx, cy + px(3), px(holeRx * 2 + 22), px(holeRy * 2 + 20))
-  g.fillStyle(DIRT_MID, 1)
-  g.fillEllipse(cx, cy, px(holeRx * 2 + 10), px(holeRy * 2 + 10))
+  const felt = ctx.createLinearGradient(0, cy - px(35), 0, cy + px(40))
+  felt.addColorStop(0, '#ceaa85')
+  felt.addColorStop(1, '#825946')
+  ctx.fillStyle = felt
+  traceEllipse(ctx, cx, cy + px(3), px(holeRx + 17), px(holeRy + 15))
+  ctx.fill()
 
-  // Dark hole interior — layered ellipses, each smaller / darker / lower so the
-  // opening reads as a receding tunnel.
-  g.fillStyle(HOLE_1, 1)
-  g.fillEllipse(cx, cy, px(holeRx * 2), px(holeRy * 2))
-  g.fillStyle(HOLE_2, 1)
-  g.fillEllipse(cx, cy + px(3), px(holeRx * 2 - 16), px(holeRy * 2 - 8))
-  g.fillStyle(HOLE_3, 1)
-  g.fillEllipse(cx, cy + px(6), px(holeRx * 2 - 38), px(holeRy * 2 - 16))
-
-  // Top rim highlight (near edge catching the sky light).
-  g.lineStyle(px(3), RIM_HILITE, 0.5)
-  g.strokeEllipse(cx, cy - px(2), px(holeRx * 2 + 6), px(holeRy * 2 + 6))
-
-  g.generateTexture('was-mound-back', px(W), px(H))
-  g.destroy()
+  const inside = ctx.createLinearGradient(0, cy - px(holeRy), 0, cy + px(holeRy))
+  inside.addColorStop(0, '#3c2631')
+  inside.addColorStop(1, '#644335')
+  ctx.fillStyle = inside
+  traceEllipse(ctx, cx, cy, px(holeRx), px(holeRy))
+  ctx.fill()
+  stitchRim(ctx, px, cx, cy, Math.PI, Math.PI * 2)
+  texture.refresh()
 }
 
 /**
@@ -105,16 +106,11 @@ export function makeLipTexture(scene: Phaser.Scene, px: Px): void {
   const cx = w / 2
   const cy = h / 2
 
-  // Shaded rim: dark base → mid → lit near-edge (stacked, nudged up so the lit
-  // band lands on the inner-top of the crescent).
-  ctx.fillStyle = '#8a6a4f'
+  const felt = ctx.createLinearGradient(0, cy, 0, cy + px(42))
+  felt.addColorStop(0, '#cda484')
+  felt.addColorStop(1, '#8a5c47')
+  ctx.fillStyle = felt
   traceEllipse(ctx, cx, cy + px(3), px(holeRx + 14), px(holeRy + 14))
-  ctx.fill()
-  ctx.fillStyle = '#bf9974'
-  traceEllipse(ctx, cx, cy + px(1), px(holeRx + 9), px(holeRy + 9))
-  ctx.fill()
-  ctx.fillStyle = '#d0ab80'
-  traceEllipse(ctx, cx, cy - px(2), px(holeRx + 4), px(holeRy + 4))
   ctx.fill()
 
   // Punch the opening (nudged up so the FRONT rim stays thick), then clip away
@@ -125,9 +121,9 @@ export function makeLipTexture(scene: Phaser.Scene, px: Px): void {
   ctx.fillRect(0, 0, w, cy)
   ctx.globalCompositeOperation = 'source-over'
 
-  // Soft cast shadow just under the lip (grounds it on the grass).
-  ctx.fillStyle = 'rgba(60,40,25,0.22)'
-  traceEllipse(ctx, cx, cy + px(holeRy) + px(2), px(holeRx - 4), px(7))
+  stitchRim(ctx, px, cx, cy, 0.13, Math.PI - 0.13)
+  ctx.fillStyle = 'rgba(60,40,25,0.14)'
+  traceEllipse(ctx, cx, cy + px(holeRy) + px(13), px(holeRx), px(4))
   ctx.fill()
 
   tex.refresh()
@@ -153,28 +149,6 @@ export function makeShadowTexture(scene: Phaser.Scene, px: Px): void {
   g.destroy()
 }
 
-/** Fluffy cartoon cloud (overlapping white puffs on a flat base). */
-export function makeCloudTexture(scene: Phaser.Scene, px: Px): void {
-  if (scene.textures.exists('was-cloud')) return
-  const g = scene.add.graphics()
-  const w = px(170)
-  const h = px(84)
-  // Soft shadow underside.
-  g.fillStyle(0xd7ecff, 0.9)
-  g.fillRoundedRect(px(26), px(50), px(118), px(26), px(13))
-  g.fillCircle(px(52), px(52), px(26))
-  g.fillCircle(px(88), px(44), px(31))
-  g.fillCircle(px(120), px(52), px(24))
-  // White puffs on top.
-  g.fillStyle(0xffffff, 1)
-  g.fillRoundedRect(px(28), px(44), px(114), px(24), px(12))
-  g.fillCircle(px(52), px(46), px(24))
-  g.fillCircle(px(88), px(38), px(30))
-  g.fillCircle(px(120), px(46), px(22))
-  g.generateTexture('was-cloud', w, h)
-  g.destroy()
-}
-
 /** Thin white ring (tinted per instance) — the expanding shockwave rings. */
 export function makeRingTexture(scene: Phaser.Scene, px: Px): void {
   if (scene.textures.exists('was-ring')) return
@@ -194,20 +168,5 @@ export function makeDirtChunkTexture(scene: Phaser.Scene, px: Px): void {
   g.fillStyle(0x7f5c40, 1)
   g.fillCircle(px(7), px(7), px(3))
   g.generateTexture('was-dirt', px(12), px(12))
-  g.destroy()
-}
-
-/** Little grass tuft (a few blades) scattered on the lawn for texture. */
-export function makeTuftTexture(scene: Phaser.Scene, px: Px): void {
-  if (scene.textures.exists('was-tuft')) return
-  const g = scene.add.graphics()
-  const w = px(32)
-  const h = px(26)
-  g.fillStyle(0x4e9c37, 1)
-  g.fillTriangle(px(3), px(26), px(8), px(5), px(13), px(26))
-  g.fillTriangle(px(19), px(26), px(24), px(7), px(29), px(26))
-  g.fillStyle(0x5cb54a, 1)
-  g.fillTriangle(px(10), px(26), px(16), px(1), px(22), px(26))
-  g.generateTexture('was-tuft', w, h)
   g.destroy()
 }

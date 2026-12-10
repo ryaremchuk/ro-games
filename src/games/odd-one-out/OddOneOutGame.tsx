@@ -197,7 +197,6 @@ export default function OddOneOutGame() {
     for (let i = 0; i < 10; i++) {
       const spark = document.createElement('span')
       spark.className = 'sparkle'
-      spark.textContent = '✨'
       spark.style.left = `${5 + Math.random() * 90}%`
       spark.style.top = `${10 + Math.random() * 80}%`
       spark.style.setProperty('--delay', `${Math.round(Math.random() * 450)}ms`)

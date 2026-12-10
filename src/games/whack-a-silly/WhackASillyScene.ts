@@ -1,5 +1,10 @@
 import Phaser from 'phaser'
 import starArt from '../../shared/art/level-star.webp'
+import leafArt from '../../launcher/art/felt-leaf.webp'
+import cloudArt from '../../shared/art/felt-cloud.webp'
+import moonArt from '../../shared/art/felt-moon.webp'
+import musicArt from '../../shared/art/felt-note.webp'
+import sleepCap from './art/sleep-cap.webp'
 import sunArt from '../odd-one-out/art/sun.webp'
 import daisyArt from '../odd-one-out/art/daisy.webp'
 import tulipArt from '../odd-one-out/art/tulip.webp'
@@ -47,21 +52,14 @@ import type { WhackTestApi } from './testHook'
 const GAME_ID = 'whack-a-silly'
 import {
   MOUND_GEOM,
-  makeCloudTexture,
   makeDirtChunkTexture,
   makeLipTexture,
   makeMoundBackTexture,
   makeRingTexture,
   makeShadowTexture,
-  makeTuftTexture,
 } from './textures'
 
-/**
- * Full-body critter sprites, hashed + base-aware via Vite. Keyed by file path;
- * `preload` loads `<id>.png` for every critter in the roster, so adding a critter
- * is just a new PNG here + a roster entry in logic.ts.
- */
-const CRITTER_URLS = import.meta.glob('./critters/*.png', {
+const CRITTER_URLS = import.meta.glob('./critters/*.webp', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -69,13 +67,12 @@ const CRITTER_URLS = import.meta.glob('./critters/*.png', {
 
 const FELT_PROPS = [
   ['star', starArt, 26],
-  ['sun', sunArt, 56],
-  ['flower-0', daisyArt, 44],
-  ['flower-1', tulipArt, 44],
-  ['flower-2', sunflowerArt, 44],
-  ['butterfly', butterflyArt, 40],
   ['bird', birdArt, 30],
   ['heart', heartArt, 30],
+  ['cloud', cloudArt, 134],
+  ['zzz', moonArt, 32],
+  ['note', musicArt, 28],
+  ['tuft', leafArt, 24],
 ] as const
 
 /** Thwack base pitch (D5); the combo step shifts it up in semitones. */
@@ -84,10 +81,7 @@ const THWACK_BASE = 587
 const ANTICIPATE_MS = 240
 
 // ART SPEC palette — garden scene.
-const SKY_TOP = 0xbde3ff
-const SKY_BOTTOM = 0xe8f6ff
 const GRASS_TOP = 0x9cb765
-const GRASS_BOTTOM = 0x789b59
 const HILL = 0xb5cd88 // pale hill band on the horizon
 const HORIZON_SHADE = 0x74be49 // darker grass band under the horizon
 const SUN_GLOW = 0xfff3c0
@@ -146,7 +140,6 @@ interface Hole {
   /** Full-body critter rig: rig.outer carries position/scale/depth (never
    *  tweened); rig.inner is tweened + hidden whenever the critter is down. */
   rig: CritterRig
-  skirt: Phaser.GameObjects.Image
   lip: Phaser.GameObjects.Image
   /** 'waking' = telegraphing (mound wiggle) before the critter actually rises. */
   state: 'down' | 'waking' | 'rising' | 'up' | 'leaving'
@@ -195,6 +188,7 @@ export default class WhackASillyScene extends Phaser.Scene {
   /** True while an episode-boundary transition (dance → re-layout) plays. */
   private transitioning = false
 
+  private sky!: Phaser.GameObjects.Image
   private bgGfx!: Phaser.GameObjects.Graphics
   private turf!: Phaser.GameObjects.Image
   private holes: Hole[] = []
@@ -223,11 +217,19 @@ export default class WhackASillyScene extends Phaser.Scene {
   /** Load the full-body critter sprites before create() builds the holes. */
   preload(): void {
     this.load.image('was-felt-field', fieldUrl)
+    this.load.image('was-sun', sunArt)
+    this.load.image('was-butterfly', butterflyArt)
+    for (const [index, url] of [daisyArt, tulipArt, sunflowerArt].entries()) {
+      this.load.image(`was-flower-${index}`, url)
+    }
     for (const [name, url] of FELT_PROPS) this.load.image(`was-art-${name}`, url)
-    for (const critter of CRITTERS) {
-      const url = CRITTER_URLS[`./critters/${critter.id}.png`]
-      if (!url) throw new Error(`Missing critter sprite: ${critter.id}.png`)
-      this.load.image(`was-animal-${critter.id}`, url)
+    this.load.image('was-rig-cap', sleepCap)
+    for (const { id } of CRITTERS) {
+      for (const pose of [id, `${id}-sleep`]) {
+        const url = CRITTER_URLS[`./critters/${pose}.webp`]
+        if (!url) throw new Error(`Missing critter sprite: ${pose}.webp`)
+        this.load.image(`was-animal-${pose}`, url)
+      }
     }
   }
 
@@ -260,6 +262,7 @@ export default class WhackASillyScene extends Phaser.Scene {
 
     this.makeTextures()
 
+    this.sky = this.add.image(0, 0, 'was-sky').setOrigin(0)
     this.bgGfx = this.add.graphics().setDepth(0)
     this.turf = this.add.image(0, 0, 'was-felt-field').setOrigin(0).setDepth(0.5)
     this.buildScenery()
@@ -388,22 +391,6 @@ export default class WhackASillyScene extends Phaser.Scene {
 
   // ─── Textures ────────────────────────────────────────────────────────────
 
-  /** Pre-render an emoji to a CanvasTexture at physical pixels (crisp on retina). */
-  private emojiTexture(key: string, emoji: string, cssSize: number): void {
-    if (this.textures.exists(key)) return
-    const fontPx = Math.round(cssSize * this.dpr)
-    const pad = Math.ceil(fontPx * 0.25) // emoji overflow the em box; don't trust measureText
-    const side = fontPx + pad * 2
-    const tex = this.textures.createCanvas(key, side, side)
-    if (!tex) return
-    const ctx = tex.getContext()
-    ctx.font = `${fontPx}px "Apple Color Emoji", "Segoe UI Emoji", system-ui, sans-serif`
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(emoji, side / 2, side / 2 + fontPx * 0.03)
-    tex.refresh() // required for the WebGL upload
-  }
-
   private bakeFeltProp(name: string, cssSize: number): void {
     const key = `was-${name}`
     if (this.textures.exists(key)) return
@@ -422,15 +409,21 @@ export default class WhackASillyScene extends Phaser.Scene {
 
   private makeTextures(): void {
     for (const [name, , size] of FELT_PROPS) this.bakeFeltProp(name, size)
-    this.emojiTexture('was-note', '🎵', 28)
-    this.emojiTexture('was-zzz', '💤', 30)
+    const sky = this.textures.createCanvas('was-sky', 2, 128)
+    if (sky) {
+      const ctx = sky.getContext()
+      const gradient = ctx.createLinearGradient(0, 0, 0, 128)
+      gradient.addColorStop(0, '#bde3ff')
+      gradient.addColorStop(1, '#e8f6ff')
+      ctx.fillStyle = gradient
+      ctx.fillRect(0, 0, 2, 128)
+      sky.refresh()
+    }
 
     const px = (css: number) => this.px(css)
     makeMoundBackTexture(this, px)
     makeLipTexture(this, px)
     makeShadowTexture(this, px)
-    makeCloudTexture(this, px)
-    makeTuftTexture(this, px)
     makeDirtChunkTexture(this, px)
     makeRingTexture(this, px)
 
@@ -483,7 +476,8 @@ export default class WhackASillyScene extends Phaser.Scene {
     this.bird = this.add.image(0, 0, 'was-bird').setDepth(1).setAlpha(0.85)
 
     // Sun (easter egg: tap → spin + chime).
-    this.sun = this.add.image(0, 0, 'was-sun').setDepth(2)
+    this.sun = this.add.image(0, 0, 'was-sun').setDisplaySize(this.px(56), this.px(56)).setDepth(2)
+    const sunScale = this.sun.scaleX
     this.sun.setInteractive()
     this.sun.on('pointerdown', () => {
       playTone(784, 80, 'triangle', 0.07)
@@ -499,8 +493,8 @@ export default class WhackASillyScene extends Phaser.Scene {
     })
     this.tweens.add({
       targets: this.sun,
-      scaleX: 1.06,
-      scaleY: 1.06,
+      scaleX: sunScale * 1.06,
+      scaleY: sunScale * 1.06,
       duration: 2400,
       yoyo: true,
       repeat: -1,
@@ -510,6 +504,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     // Flowers on the grass — everything responds to taps.
     for (let i = 0; i < 3; i++) {
       const flower = this.add.image(0, 0, `was-flower-${i}`).setDepth(3)
+      flower.setScale(this.px(44) / Math.max(flower.width, flower.height))
       flower.setInteractive()
       flower.on('pointerdown', () => {
         playTone(659, 45, 'sine', 0.04)
@@ -539,11 +534,12 @@ export default class WhackASillyScene extends Phaser.Scene {
 
     // Butterfly drifts around the sky; tapping it makes it dart away.
     this.butterfly = this.add.image(0, 0, 'was-butterfly').setDepth(DEPTH_BUTTERFLY)
+    this.butterfly.setScale(this.px(40) / Math.max(this.butterfly.width, this.butterfly.height))
     this.butterfly.setInteractive(
       new Phaser.Geom.Circle(
-        this.textures.getFrame('was-butterfly').width / 2,
-        this.textures.getFrame('was-butterfly').height / 2,
-        this.px(45),
+        this.butterfly.width / 2,
+        this.butterfly.height / 2,
+        this.px(35) / this.butterfly.scaleX,
       ),
       Phaser.Geom.Circle.Contains,
     )
@@ -588,11 +584,6 @@ export default class WhackASillyScene extends Phaser.Scene {
       const rig = buildCritterRig(this, px)
       rig.outer.setDepth(band + 2)
 
-      // Grass skirt (matches bg grass) hides the critter's below-rim transit.
-      const skirt = this.add
-        .image(0, 0, 'was-felt-field')
-        .setOrigin(0)
-        .setDepth(band + 3)
       // Front dirt lip — drawn over the critter so it emerges from inside.
       const lip = this.add.image(0, 0, 'was-lip').setDepth(band + 4)
 
@@ -604,7 +595,6 @@ export default class WhackASillyScene extends Phaser.Scene {
         moundBack,
         shadow,
         rig,
-        skirt,
         lip,
         state: 'down',
         spawn: null,
@@ -796,7 +786,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     )
   }
 
-  /** Place one hole's mound/rig/skirt/lip at a world center. */
+  /** Place one hole and its critter at the rim center. */
   private positionHole(hole: Hole, cx: number, cy: number): void {
     const s = this.moundScale
     hole.x = cx
@@ -807,15 +797,12 @@ export default class WhackASillyScene extends Phaser.Scene {
     hole.shadow.setPosition(cx, cy + this.px(6) * s).setScale(s)
     hole.moundBack.setVisible(true).setAlpha(1)
     hole.lip.setVisible(true).setAlpha(1)
-    hole.skirt.setVisible(true).setAlpha(1)
-    this.drawSkirt(hole)
   }
 
   /** Hide a hole not in this episode's board (parked + non-interactive). */
   private hideHole(hole: Hole): void {
     hole.moundBack.setVisible(false)
     hole.lip.setVisible(false)
-    hole.skirt.setVisible(false)
     hole.shadow.setVisible(false)
     hole.rig.head.disableInteractive()
     this.parkDown(hole)
@@ -830,7 +817,6 @@ export default class WhackASillyScene extends Phaser.Scene {
       hole.moundBack.setDepth(band)
       hole.shadow.setDepth(band + 1)
       hole.rig.outer.setDepth(band + 2)
-      hole.skirt.setDepth(band + 3)
       hole.lip.setDepth(band + 4)
     })
   }
@@ -840,8 +826,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     const g = this.bgGfx
     g.clear()
 
-    g.fillGradientStyle(SKY_TOP, SKY_TOP, SKY_BOTTOM, SKY_BOTTOM, 1)
-    g.fillRect(0, 0, w, skyH)
+    this.sky.setDisplaySize(w, skyH)
 
     // Soft sun glow disc behind the interactive sun (top-right).
     const sunX = w - this.px(64)
@@ -860,7 +845,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     g.fillEllipse(w * 0.28, skyH, w * 0.82, this.px(150))
     g.fillEllipse(w * 0.82, skyH, w * 0.7, this.px(120))
 
-    g.fillGradientStyle(GRASS_TOP, GRASS_TOP, GRASS_BOTTOM, GRASS_BOTTOM, 1)
+    g.fillStyle(GRASS_TOP, 1)
     g.fillRect(0, skyH, w, grassH)
 
     // Darker grass band right under the skyline for depth.
@@ -868,20 +853,10 @@ export default class WhackASillyScene extends Phaser.Scene {
     g.fillRect(0, skyH, w, this.px(30))
   }
 
-  /** Crop the field itself to hide the lower body as the critter rises. */
-  private drawSkirt(hole: Hole): void {
-    const { scaleX, scaleY, x, y } = this.turf
-    const s = this.moundScale
-    const halfWidth = this.px(MOUND_W * 0.52) * s
-    const left = Math.max(0, hole.x - halfWidth)
-    const right = Math.min(this.scale.width, hole.x + halfWidth)
-    const top = Math.min(this.scale.height, hole.y + this.px(24) * s)
-    const bottom = Math.min(this.scale.height, top + this.px(150) * s)
-
-    hole.skirt
-      .setPosition(x, y)
-      .setScale(scaleX, scaleY)
-      .setCrop(left / scaleX, (top - y) / scaleY, (right - left) / scaleX, (bottom - top) / scaleY)
+  update(): void {
+    for (const hole of this.holes) {
+      if (hole.rig.inner.visible) hole.rig.clipAtRim()
+    }
   }
 
   // ─── Spawning (Phaser timers, never setInterval) ─────────────────────────
@@ -989,8 +964,11 @@ export default class WhackASillyScene extends Phaser.Scene {
     } else {
       playTone(523, 40, 'sine', 0.03)
     }
+    inner.setScale(spawn.sleepy ? 1 : 1.07, spawn.sleepy ? 0.94 : 0.82)
     this.tweens.add({
       targets: inner,
+      scaleX: 1,
+      scaleY: 1,
       y: this.px(spawn.peek ? PEEK_LOCAL : UP_LOCAL),
       duration: spawn.sleepy ? 380 : 280,
       ease: spawn.sleepy ? 'Sine.easeOut' : 'Back.easeOut',
@@ -1012,8 +990,10 @@ export default class WhackASillyScene extends Phaser.Scene {
     if (hole.spawn?.peek) return
     this.tweens.add({
       targets: hole.rig.inner,
-      angle: { from: -3, to: 3 },
-      duration: 600,
+      angle: { from: -4, to: 4 },
+      scaleX: { from: 1.01, to: 0.97 },
+      scaleY: { from: 0.98, to: 1.045 },
+      duration: 510,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
@@ -1038,7 +1018,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     })
   }
 
-  /** One 💤 that floats up-right and fades over the sleeper. */
+  /** A felt crescent drifts up and fades over the sleeper. */
   private emitZzz(hole: Hole): void {
     const s = this.moundScale
     const zzz = this.addFx(
@@ -1169,7 +1149,7 @@ export default class WhackASillyScene extends Phaser.Scene {
     else this.bop(hole)
   }
 
-  /** GO critter bopped: hit-stop + white flash + shake + squash → celebration. */
+  /** A bop softens and squashes the toy before its celebration. */
   private bop(hole: Hole): void {
     const golden = hole.spawn?.golden ?? false
     hole.state = 'leaving'
@@ -1186,10 +1166,10 @@ export default class WhackASillyScene extends Phaser.Scene {
     playTone(thwack, 70, 'square', 0.08)
     this.time.delayedCall(70, () => playTone(thwack / 2, 130, 'square', 0.06))
 
-    // Juice: freeze the frame, flash white, kick the camera, kick up dirt.
+    // A brief pause, bounce and puff of dirt acknowledge the tap.
     this.hitStop()
-    hole.rig.flashWhite(60)
-    this.cameras.main.shake(90, 0.002)
+    hole.rig.flash(60)
+    this.cameras.main.shake(75, 0.001)
     this.poofs.explode(12, hole.x, hole.y)
 
     // Common hit squash, then one of three rotating celebrations (golden always
@@ -1369,13 +1349,15 @@ export default class WhackASillyScene extends Phaser.Scene {
 
     this.tweens.add({
       targets: hole.rig.inner,
-      angle: { from: -10, to: 10 },
+      angle: { from: -8, to: 8 },
+      scaleX: { from: 1.09, to: 0.95 },
+      scaleY: { from: 0.9, to: 1.06 },
       duration: 90,
       yoyo: true,
       repeat: 2,
       ease: 'Sine.easeInOut',
       onComplete: () => {
-        hole.rig.inner.setAngle(0)
+        hole.rig.inner.setAngle(0).setScale(1)
         this.descend(hole, 200)
       },
     })
@@ -1540,7 +1522,6 @@ export default class WhackASillyScene extends Phaser.Scene {
         duration: 240,
         ease: 'Back.easeIn',
       })
-      this.tweens.add({ targets: hole.skirt, alpha: 0, duration: 220 })
     }
     playTone(196, 220, 'sine', 0.05)
     this.time.delayedCall(280, () => {
@@ -1565,7 +1546,6 @@ export default class WhackASillyScene extends Phaser.Scene {
       // Hidden + small first (applied before the next render — no full-size flash).
       hole.moundBack.setAlpha(0).setScale(s * 0.3)
       hole.lip.setAlpha(0).setScale(s * 0.3)
-      hole.skirt.setAlpha(0)
       const timer = this.time.delayedCall(i * 80, () => {
         this.dropFxTimer(hole, timer)
         playTone(523 * Math.pow(2, i / 12), 90, 'sine', 0.05)
@@ -1578,7 +1558,6 @@ export default class WhackASillyScene extends Phaser.Scene {
           duration: 300,
           ease: 'Back.easeOut',
         })
-        this.tweens.add({ targets: hole.skirt, alpha: 1, duration: 280 })
       })
       hole.fxTimers.push(timer)
     })

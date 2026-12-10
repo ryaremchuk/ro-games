@@ -6,8 +6,7 @@
  *
  * Factored out of the scene so all of the journey's spectacle lives in one
  * widget. The scene constructs one (`new JourneyStage(this)`) and delegates; the
- * stage owns the lineup display objects (`minis`) and their idle-glance pupils
- * (`miniPupils`) and reads live scene state (bodyR / growth / journey / episode)
+ * stage owns the lineup display objects (`minis`) and reads live scene state (bodyR / growth / journey / episode)
  * plus the monster rig, particle emitters and layout/color helpers back through
  * the passed scene reference. The journey STATE machine itself (applyJourney /
  * feedStep / round flow) stays on the scene and calls into the stage.
@@ -15,15 +14,10 @@
 import Phaser from 'phaser'
 import { playTone } from '../../shared/audio'
 import { FRIENDS_PER_EPISODE, episodeFor, friendColor, scaleForStep } from './journey'
-import { artKey, friendSpec } from './art'
+import { friendArtKey, friendSpec } from './art'
 import * as textures from './textures'
 import type FeedTheMonsterScene from './FeedTheMonsterScene'
 
-// Mirrors the scene's ART SPEC ink — shared by the lineup minis' pupils/mouth
-// here and the walker's face on the rig, so all keep the exact same literal
-// (see monsterRig.ts / requestBubble.ts for the same duplicate-to-avoid-a-
-// value-import pattern).
-const INK = 0x3d3a4b
 // Mirrors the scene's FOOD_CSS: the episode hand-off rebuilds the scene textures
 // at this footprint, so it must match the scene's value exactly.
 const FOOD_CSS = 64
@@ -34,15 +28,6 @@ export class JourneyStage {
    * scene's layout() bobs them and applyJourney() rebuilds the pile.
    */
   minis: Phaser.GameObjects.Container[] = []
-  /**
-   * Lineup minis' pupils (node + its eye container) for pointer tracking.
-   * Public so MonsterRig's scheduleBlink can blink the lineup too.
-   */
-  miniPupils: Array<{
-    node: Phaser.GameObjects.Container
-    eye: Phaser.GameObjects.Container
-  }> = []
-
   private readonly scene: FeedTheMonsterScene
 
   constructor(scene: FeedTheMonsterScene) {
@@ -67,38 +52,8 @@ export class JourneyStage {
 
     const shadow = this.scene.add.ellipse(0, r * 1.02, r * 1.5, r * 0.26, 0x000000, 0.1)
     const spec = friendSpec(episode, index)
-    const body = this.scene.hasArt(spec.art)
-      ? this.scene.add
-          .image(0, -r * 0.1, artKey(spec.art))
-          .setScale((r * 2.3) / this.scene.textures.getFrame(artKey(spec.art)).height)
-      : this.scene.add.image(
-          0,
-          -r * 0.1,
-          textures.monsterTexture(this.scene, color, this.scene.bodyR),
-        )
-    // Match the walker's face anchors so the lineup mini reads as the same
-    // animal (eyes on its own patch, mouth below). Each eye is a container with
-    // a pupil node so the mini can idle-glance on its own (scheduleMiniGlance)
-    // — alive, but never cursor-tracking (no iPad cursor).
-    const fx = (spec.faceX ?? 0) * r // shift the face onto an off-center patch
-    const glanceNodes: Phaser.GameObjects.Container[] = []
-    const eye = (side: -1 | 1): Phaser.GameObjects.Container => {
-      const ec = this.scene.add.container(fx + side * r * spec.eyeGap, r * spec.faceY)
-      const white = this.scene.add.ellipse(0, 0, r * 0.34, r * 0.34, 0xffffff)
-      const node = this.scene.add.container(0, 0)
-      const dark = this.scene.add.ellipse(0, 0, r * 0.2, r * 0.2, INK)
-      const glint = this.scene.add.circle(-r * 0.05, -r * 0.06, r * 0.05, 0xffffff)
-      node.add([dark, glint])
-      ec.add([white, node])
-      this.miniPupils.push({ node, eye: ec })
-      glanceNodes.push(node)
-      return ec
-    }
-    const smile = this.scene.hasArt('face-mouth-smile')
-      ? this.scene.add
-          .image(fx, r * spec.mouthY - r * 0.13, artKey('face-mouth-smile'))
-          .setDisplaySize(r * 0.55, r * 0.15)
-      : this.scene.add.ellipse(fx, r * spec.mouthY - r * 0.13, r * 0.42, r * 0.09, INK)
+    const body = this.scene.add.image(0, -r * 0.1, friendArtKey(spec.art, 'rest'))
+    body.setScale((r * 2.3) / body.height)
     // A soft, full-strength halo marks the lineup friend as fully grown — the
     // same growth aura the walker earned, standing in for the old crown. Behind
     // the body, tinted a lightened body hue (art.ts socket rig is gone).
@@ -106,7 +61,7 @@ export class JourneyStage {
       .image(0, -r * 0.1, 'ftm-halo')
       .setTint(this.scene.monsterRig.lighten(color, 0.55))
     halo.setDisplaySize(r * 3.2, r * 3.2).setAlpha(0.5)
-    mini.add([shadow, halo, body, eye(-1), eye(1), smile])
+    mini.add([shadow, halo, body])
 
     // Idle life so the lineup feels alive, staggered per slot.
     this.scene.tweens.add({
@@ -117,31 +72,22 @@ export class JourneyStage {
       repeat: -1,
       ease: 'Sine.easeInOut',
     })
-    this.scheduleMiniGlance(glanceNodes)
+    this.blinkMini(body, spec.art)
 
     this.minis.push(mini)
     return mini
   }
 
-  /**
-   * A lineup friend idly looks around on its own — both eyes drift together to
-   * a gentle random direction (or straight ahead), then re-schedule after a
-   * random pause. Independent per mini and untethered from any pointer, so the
-   * lineup feels curious and alive on a touch device with no cursor. The chain
-   * self-terminates once the mini's pupils are destroyed (rebuild/episode).
-   */
-  private scheduleMiniGlance(nodes: Phaser.GameObjects.Container[]): void {
-    const alive = nodes.filter((n) => n.active)
-    if (alive.length === 0) return
-    const reach = this.scene.bodyR * 0.06
-    const ahead = Math.random() < 0.35
-    const angle = Math.random() * Math.PI * 2
-    const dx = ahead ? 0 : Math.cos(angle) * reach
-    const dy = ahead ? 0 : Math.sin(angle) * reach * 0.7 // less vertical travel
-    for (const node of alive) {
-      this.scene.tweens.add({ targets: node, x: dx, y: dy, duration: 420, ease: 'Sine.easeInOut' })
-    }
-    this.scene.time.delayedCall(900 + Math.random() * 1900, () => this.scheduleMiniGlance(nodes))
+  private blinkMini(body: Phaser.GameObjects.Image, art: string): void {
+    this.scene.time.delayedCall(3000 + Math.random() * 2200, () => {
+      if (!body.active) return
+      body.setTexture(friendArtKey(art, 'joy'))
+      this.scene.time.delayedCall(135, () => {
+        if (!body.active) return
+        body.setTexture(friendArtKey(art, 'rest'))
+        this.blinkMini(body, art)
+      })
+    })
   }
 
   /**
@@ -303,7 +249,6 @@ export class JourneyStage {
           mini.destroy()
         }
         this.minis = []
-        this.miniPupils = []
         this.scene.growth = scaleForStep(this.scene.journey.growthStep)
         this.scene.monsterRig.build()
         this.scene.layout()

@@ -444,9 +444,9 @@
 
 .sparkle {
   position: absolute;
-  font-size: 28px;
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif;
+  width: 28px;
+  height: 28px;
+  background: url('../../shared/art/felt-spark.webp') center / contain no-repeat;
   animation: sparkle-pop 750ms ease-out var(--delay, 0ms) both;
 }
 

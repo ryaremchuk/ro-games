@@ -124,7 +124,7 @@ const SHADOW_ALPHA_HIGH = 0.05
  * back, so without art the food rides slightly high on the belly — harmless on a
  * path that only runs before the sprites load.
  */
-const CLAW_DX_CSS = 2
+const CLAW_DX_CSS = -6
 const CLAW_DY_CSS = 36
 /** A food held up in the air reads slightly smaller than one on a plate. */
 const CARRIED_SCALE = 0.8

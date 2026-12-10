@@ -4,7 +4,7 @@ Ro Games is a picture-led arcade for a child who is still learning to read. The 
 
 ## What the games share
 
-- Use rounded, readable silhouettes. Give characters an expressive face and enough contrast to read at their actual play size, especially on a phone. Use large highlights and soft contact shadows to make props feel solid.
+- Use rounded, readable silhouettes. Give characters an expressive face and enough contrast to read at their actual play size, especially on a phone. Use a small warm catchlight in open eyes, soften nostrils and other facial marks, and reserve closed crescents for sleep, blinks, and joy. Use soft contact shadows to make props feel solid.
 - Use felt for patches and soft characters, linen for quiet surfaces, matte clay for molded shapes, and wood where it belongs to an object such as a slingshot or instrument. Give each scene one or two prominent materials.
 - Let key objects carry the richest color and detail. Keep the area behind a target, trajectory, or puzzle quiet. Save stronger lighting and larger flourishes for feedback and celebrations.
 - Keep the same visual language for the home button, level badge, loading screen, and retry action. The cream house is actionable. The plum badge with a gold star shows progress. The launcher uses the same star for earned levels.

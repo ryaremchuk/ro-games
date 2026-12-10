@@ -340,7 +340,7 @@ export const FRIEND_COLORS: readonly number[] = [
   0x6bcb77, // green
   0xf4a259, // amber
   0x5f6caf, // indigo
-  0x00b4d8, // cyan
+  0x9380c8, // periwinkle
   0xb388eb, // lilac
   0xef767a, // salmon
 ]

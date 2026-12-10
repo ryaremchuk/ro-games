@@ -268,12 +268,9 @@
 }
 
 .particle-star {
-  width: auto;
-  height: auto;
-  background: none;
-  font-size: 26px;
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif;
+  width: 26px;
+  height: 26px;
+  background: url('../../shared/art/level-star.webp') center / contain no-repeat;
 }
 
 @keyframes confetti-fly {
@@ -295,9 +292,9 @@
   position: absolute;
   left: 50%;
   top: 12%;
-  font-size: 30px;
-  line-height: 1;
-  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', system-ui, sans-serif;
+  width: 32px;
+  height: 32px;
+  background: url('../../shared/art/felt-note.webp') center / contain no-repeat;
   pointer-events: none;
   animation: note-float 1.2s ease-out forwards;
 }

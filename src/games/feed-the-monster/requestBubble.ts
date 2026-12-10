@@ -124,10 +124,21 @@ export class RequestBubble {
     const bh = this.px(layout.PANEL_H_CSS)
     const radius = this.px(26)
     this.panelGfx.clear()
-    this.panelGfx.fillStyle(0xffffff, 0.96)
+    this.panelGfx.fillStyle(0x593647, 0.2)
+    this.panelGfx.fillRoundedRect(-width / 2, -bh / 2 + this.px(4), width, bh, radius)
+    this.panelGfx.fillStyle(0xfff6e6, 1)
     this.panelGfx.fillRoundedRect(-width / 2, -bh / 2, width, bh, radius)
-    this.panelGfx.lineStyle(this.px(5), this.scene.episode.palette.table, 1)
+    this.panelGfx.lineStyle(this.px(2), 0xa97963, 0.7)
     this.panelGfx.strokeRoundedRect(-width / 2, -bh / 2, width, bh, radius)
+    const inset = this.px(5)
+    this.panelGfx.lineStyle(this.px(1), 0xb99781, 0.64)
+    this.panelGfx.strokeRoundedRect(
+      -width / 2 + inset,
+      -bh / 2 + inset,
+      width - inset * 2,
+      bh - inset * 2,
+      radius - inset,
+    )
 
     this.panelHit?.destroy()
     this.panelHit = this.scene.add.rectangle(0, 0, width, bh, 0xffffff, 0)
@@ -333,7 +344,7 @@ export class RequestBubble {
       }
       if (ghost) pic.setAlpha(GHOST_ALPHA)
       if (item.banned) {
-        const ban = this.scene.addMark(x, 0, 'ban', tile * 1.15)
+        const ban = this.scene.addMark(x + tile * 0.32, tile * 0.28, 'ban', tile * 0.48)
         this.bubble.add(ban)
         this.bubbleExtras.push(ban)
       }

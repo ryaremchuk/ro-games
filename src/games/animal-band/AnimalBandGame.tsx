@@ -255,8 +255,7 @@ export default function AnimalBandGame() {
       const piece = document.createElement('span')
       const star = tier === 'stars' && i % 3 === 0
       piece.className = star ? 'particle particle-star' : 'particle'
-      if (star) piece.textContent = '⭐'
-      else piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
+      if (!star) piece.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length]
       piece.style.left = `${34 + Math.random() * 32}%`
       piece.style.top = '58%'
       piece.style.setProperty('--dx', `${(Math.random() * 2 - 1) * 42}vmin`)
@@ -275,7 +274,6 @@ export default function AnimalBandGame() {
     if (!el) return
     const note = document.createElement('span')
     note.className = 'jam-note'
-    note.textContent = Math.random() < 0.5 ? '🎵' : '🎶'
     note.setAttribute('aria-hidden', 'true')
     note.style.setProperty('--drift', `${Math.round((Math.random() * 2 - 1) * 40)}px`)
     el.appendChild(note)

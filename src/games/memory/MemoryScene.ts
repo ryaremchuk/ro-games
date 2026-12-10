@@ -3,7 +3,7 @@ import { playTone } from '../../shared/audio'
 import { addStars } from '../../shared/progress'
 import { onViewportResize, viewportSize } from '../../shared/viewport'
 import boardUrl from './art/felt-board.webp'
-import { CARD_SUBJECTS, PAW_PRINT } from './art'
+import { CARD_SUBJECTS, CARD_BACK_MARK } from './art'
 import type { ArtSubject } from './art'
 import { cardsForLevel, dealBoard, isMatch, rowsFor } from './logic'
 import type { MemoryTestApi } from './testHook'
@@ -39,7 +39,7 @@ interface Card {
   shadow: Phaser.GameObjects.Graphics
   glow: Phaser.GameObjects.Graphics
   back: Phaser.GameObjects.Image
-  paw: Phaser.GameObjects.Image
+  backMark: Phaser.GameObjects.Image
   front: Phaser.GameObjects.Image
   artBackdrop: Phaser.GameObjects.Graphics
   art: Phaser.GameObjects.Image
@@ -90,7 +90,7 @@ export default class MemoryScene extends Phaser.Scene {
     for (const subject of CARD_SUBJECTS) {
       this.load.image(`art-${subject.key}`, subject.textureUrl)
     }
-    this.load.image(`art-${PAW_PRINT.key}`, PAW_PRINT.textureUrl)
+    this.load.image(`art-${CARD_BACK_MARK.key}`, CARD_BACK_MARK.textureUrl)
   }
 
   create(): void {
@@ -343,7 +343,7 @@ export default class MemoryScene extends Phaser.Scene {
     card.artBackdrop.fillStyle(card.blob, 0.82)
     card.artBackdrop.fillCircle(0, 0, 0.34 * s)
 
-    card.paw.setDisplaySize(0.55 * s, 0.55 * s)
+    card.backMark.setDisplaySize(0.49 * s, 0.49 * s)
     card.art.setDisplaySize(0.8 * s, 0.8 * s)
 
     // Touch slop extends the hit area, capped at half the gap so neighbours
@@ -395,11 +395,11 @@ export default class MemoryScene extends Phaser.Scene {
     const shadow = this.add.graphics()
     const glow = this.add.graphics().setAlpha(0)
     const back = this.add.image(0, 0, 'mem-face-down')
-    const paw = this.add.image(0, 0, `art-${PAW_PRINT.key}`)
+    const backMark = this.add.image(0, 0, `art-${CARD_BACK_MARK.key}`)
     const front = this.add.image(0, 0, 'mem-face-up').setVisible(false)
     const artBackdrop = this.add.graphics().setVisible(false)
     const art = this.add.image(0, 0, `art-${subjectKey}`).setVisible(false)
-    container.add([shadow, glow, back, paw, front, artBackdrop, art])
+    container.add([shadow, glow, back, backMark, front, artBackdrop, art])
 
     const card: Card = {
       index,
@@ -410,7 +410,7 @@ export default class MemoryScene extends Phaser.Scene {
       shadow,
       glow,
       back,
-      paw,
+      backMark,
       front,
       artBackdrop,
       art,
@@ -487,7 +487,7 @@ export default class MemoryScene extends Phaser.Scene {
 
   private setFace(card: Card, up: boolean): void {
     card.back.setVisible(!up)
-    card.paw.setVisible(!up)
+    card.backMark.setVisible(!up)
     card.front.setVisible(up)
     card.artBackdrop.setVisible(up)
     card.art.setVisible(up)
