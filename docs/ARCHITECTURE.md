@@ -225,9 +225,8 @@ still read on the narrowest viewport.
   before activation and reuses unchanged assets. The previous two caches can
   still serve older asset URLs requested by open games in other tabs.
 - `src/shared/swUpdate.ts` checks at launch, on returning to the foreground,
-  on reconnect and periodically while visible. The launcher shows the update
-  state and reloads once after activation. Games can run while files download
-  and the reload waits until the player returns to the launcher.
+  on reconnect and periodically while visible. Games can run while files download.
+  The visible launcher applies a ready update and reloads once after activation.
 - After one complete online install, the launcher and every game can open
   offline. A failed update leaves the active release available and retries
   when the app is visible and connected.

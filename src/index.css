@@ -58,9 +58,15 @@ body {
 .ipad-home-screen :is(.home, .game-surface)::after {
   content: '';
   position: absolute;
-  inset: 0 0 auto;
-  height: calc(var(--app-safe-top) + 16px);
-  background: linear-gradient(var(--linen-color) calc(var(--app-safe-top) / 2), transparent);
+  inset: 0;
+  /* Match the document color at both edges, including when iPadOS paints a
+     strip below the drawable viewport using the page background. */
+  background:
+    linear-gradient(to top, var(--linen-color) 2px, transparent clamp(24px, 4vmin, 40px)),
+    linear-gradient(
+      var(--linen-color) calc(var(--app-safe-top) / 2),
+      transparent calc(var(--app-safe-top) + 16px)
+    );
   pointer-events: none;
 }
 

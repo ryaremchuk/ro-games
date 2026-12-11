@@ -1,41 +1,26 @@
 import { reloadPage } from './reload'
 
-type UpdatePhase =
-  | 'checking'
-  | 'preparing'
-  | 'downloading'
-  | 'ready'
-  | 'applying'
-  | 'current'
-  | 'updated'
-  | 'offline'
-  | 'failed'
-
-interface UpdateStatus {
-  phase: UpdatePhase
-  offlineReady: boolean
-}
-
-const APPLIED_RELEASE = 'ro-games:applied-release'
 const CHECK_INTERVAL = 5 * 60_000
 const RETRY_DELAY = 30_000
 const listeners = new Set<() => void>()
-let status: UpdateStatus | null = null
-let actions: { check: () => void; apply: () => void } | undefined
+let applyingUpdate = false
+let applyUpdate: (() => void) | undefined
 
-export const getUpdateStatus = () => status
+export const isApplyingUpdate = () => applyingUpdate
 
 export function subscribeToUpdates(listener: () => void) {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
-export function retryUpdateCheck() {
-  actions?.check()
+export function applyReadyUpdate() {
+  applyUpdate?.()
 }
 
-export function applyReadyUpdate() {
-  actions?.apply()
+function setApplyingUpdate(next: boolean) {
+  if (next === applyingUpdate) return
+  applyingUpdate = next
+  listeners.forEach((listener) => listener())
 }
 
 export function setupSWUpdates() {
@@ -52,35 +37,10 @@ export function setupSWUpdates() {
   let reloading = false
   let retryTimer: number | undefined
   let activationTimer: number | undefined
-  let justUpdated = false
-  try {
-    justUpdated = sessionStorage.getItem(APPLIED_RELEASE) === __RO_RELEASE__
-    if (justUpdated) sessionStorage.removeItem(APPLIED_RELEASE)
-  } catch {
-    // The release still opens when storage access is restricted.
-  }
-
   const visible = () => document.visibilityState === 'visible'
-  const offlineReady = () =>
-    Boolean(workers.controller || registration?.active?.state === 'activated')
-
-  function publish(phase: UpdatePhase) {
-    const ready = offlineReady()
-    if (status?.phase === phase && status.offlineReady === ready) return
-    status = { phase, offlineReady: ready }
-    listeners.forEach((listener) => listener())
-  }
-
-  function settled() {
-    if ((activeRelease && activeRelease !== __RO_RELEASE__) || registration?.waiting) {
-      publish('ready')
-    } else {
-      publish(navigator.onLine ? (justUpdated ? 'updated' : 'current') : 'offline')
-    }
-  }
 
   function failed() {
-    publish(navigator.onLine ? 'failed' : 'offline')
+    setApplyingUpdate(false)
     window.clearTimeout(retryTimer)
     if (navigator.onLine) retryTimer = window.setTimeout(check, RETRY_DELAY)
   }
@@ -91,12 +51,7 @@ export function setupSWUpdates() {
 
     if (activeRelease && activeRelease !== __RO_RELEASE__) {
       reloading = true
-      publish('applying')
-      try {
-        sessionStorage.setItem(APPLIED_RELEASE, activeRelease)
-      } catch {
-        // The marker only controls the confirmation shown after the reload.
-      }
+      setApplyingUpdate(true)
       reloadPage()
       return
     }
@@ -104,7 +59,7 @@ export function setupSWUpdates() {
     const waiting = registration?.waiting
     if (!registration?.active || waiting?.state !== 'installed' || activating === waiting) return
     activating = waiting
-    publish('applying')
+    setApplyingUpdate(true)
     window.clearTimeout(activationTimer)
     try {
       waiting.postMessage({ type: 'SKIP_WAITING' })
@@ -122,7 +77,6 @@ export function setupSWUpdates() {
     const worker = registration?.installing
     if (worker && worker !== observedInstallation) {
       observedInstallation = worker
-      publish(offlineReady() ? 'downloading' : 'preparing')
       worker.addEventListener('statechange', () => {
         if (observedInstallation !== worker) return
         if (worker.state === 'redundant') failed()
@@ -132,7 +86,6 @@ export function setupSWUpdates() {
     }
 
     if (registration?.active && registration.waiting?.state === 'installed') {
-      if (activating !== registration.waiting) publish('ready')
       apply()
     }
   }
@@ -158,20 +111,12 @@ export function setupSWUpdates() {
       if (!registration) watch(await workers.getRegistration(scope))
       apply()
       if (activating || reloading || registration?.installing) return
-      if (!navigator.onLine) {
-        publish('offline')
-        return
-      }
+      if (!navigator.onLine) return
 
-      publish('checking')
       if (registration?.updateViaCache === 'none') await registration.update()
       else watch(await workers.register(script, { scope, updateViaCache: 'none' }))
 
       inspectRegistration()
-      if (status?.phase === 'checking') {
-        if (offlineReady()) settled()
-        else publish('preparing')
-      }
     } catch {
       failed()
     } finally {
@@ -184,12 +129,8 @@ export function setupSWUpdates() {
     activeRelease = event.data.release
     window.clearTimeout(activationTimer)
     activating = undefined
-    if (activeRelease !== __RO_RELEASE__) {
-      publish('ready')
-      apply()
-    } else if (status?.phase === 'preparing') {
-      settled()
-    }
+    if (activeRelease !== __RO_RELEASE__) apply()
+    else setApplyingUpdate(false)
   })
   workers.addEventListener('controllerchange', readActiveRelease)
   document.addEventListener('visibilitychange', check)
@@ -198,13 +139,9 @@ export function setupSWUpdates() {
     if (event.persisted) void check()
   })
   window.addEventListener('online', check)
-  window.addEventListener('offline', () => {
-    if (status?.phase !== 'ready' && !activating && !reloading) publish('offline')
-  })
   window.setInterval(check, CHECK_INTERVAL)
-  actions = { check, apply }
+  applyUpdate = apply
 
-  publish(navigator.onLine ? 'checking' : 'offline')
   readActiveRelease()
   void check()
 }

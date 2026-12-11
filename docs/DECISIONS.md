@@ -63,9 +63,9 @@ the icon to retest an existing installation.
 The app shell follows `100dvh` in the browser. On iPad in standalone mode the
 shell pins to both edges of the fixed viewport so the games use the available
 space down to its bottom edge. Phaser measures that same shell after CSS resizes
-and on resume. The linen document background continues into a fade across the
-launcher and game surfaces at the top. Shared clearance keeps the controls and
-the feeding prompt below the status bar overlay.
+and on resume. Shared clearance keeps controls and the feeding prompt below the
+status bar overlay. The launcher and game surfaces fade into the linen document
+background at both edges, including when iPadOS draws a strip below the viewport.
 `#/viewport-debug` marks where the shell and a fixed inset reach separately.
 [WebKit #316008](https://bugs.webkit.org/show_bug.cgi?id=316008) tracks cases
 where `100lvh` overstates the available height in standalone mode.

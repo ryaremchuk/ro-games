@@ -6,17 +6,12 @@
   flex-direction: column;
   overflow: hidden;
   --mat-padding: clamp(12px, 2.35vmin, 24px);
-  --update-status-height: 0px;
   padding: max(var(--mat-padding), calc(var(--app-safe-top) + 8px))
     max(var(--mat-padding), env(safe-area-inset-right))
     max(var(--mat-padding), env(safe-area-inset-bottom))
     max(var(--mat-padding), env(safe-area-inset-left));
   /* Tiles size against the padded content, including the safe areas. */
   container-type: size;
-}
-
-.home:has(.update-status) {
-  --update-status-height: 48px;
 }
 
 .home::before {
@@ -64,9 +59,7 @@
   display: grid;
   --gap: clamp(10px, 2.6cqw, 23px);
   --tile-w: calc((100cqw - 2 * var(--gap)) / 3);
-  --tile-h: calc(
-    (100cqh - var(--update-status-height) - (var(--rows, 3) - 1) * var(--gap)) / var(--rows, 3)
-  );
+  --tile-h: calc((100cqh - (var(--rows, 3) - 1) * var(--gap)) / var(--rows, 3));
   --tile: min(299px, var(--tile-w), var(--tile-h));
   grid-template-columns: repeat(3, var(--tile));
   gap: var(--gap);

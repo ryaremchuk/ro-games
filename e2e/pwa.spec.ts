@@ -77,7 +77,12 @@ test('boots offline and applies only a complete release when the player returns 
   page,
   request,
 }) => {
-  const status = page.locator('.update-status-note')
+  const launcher = page.getByRole('main')
+  const expectQuietLauncher = async () => {
+    await expect(launcher).toBeVisible()
+    await expect(launcher.getByRole('status')).toHaveCount(0)
+    await expect(launcher).not.toContainText(/оновл|офлайн/i)
+  }
   const entry = () => page.locator('script[type="module"][src]').getAttribute('src')
   const missingAssets: string[] = []
   page.on('requestfailed', (req) => {
@@ -94,25 +99,14 @@ test('boots offline and applies only a complete release when the player returns 
   })
 
   await page.goto(`${appUrl}?e2e`)
-  await expect(status).toHaveText('Актуальна версія · доступно офлайн')
+  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === 'activated')
+  await expectQuietLauncher()
   const oldEntry = await entry()
   expect(oldEntry).toBeTruthy()
 
-  for (const viewport of [
-    { width: 1112, height: 834 },
-    { width: 844, height: 390 },
-    { width: 834, height: 1112 },
-  ]) {
-    await page.setViewportSize(viewport)
-    await expect(status).toBeInViewport({ ratio: 1 })
-    const tiles = await page.locator('.home-grid').boundingBox()
-    const badge = await status.boundingBox()
-    expect(tiles!.y + tiles!.height).toBeLessThanOrEqual(badge!.y)
-  }
-
   await context.setOffline(true)
   await page.reload()
-  await expect(status).toHaveText('Офлайн · можна грати')
+  await expectQuietLauncher()
   // First visit to this game, including its lazy bundle and Phaser assets.
   await page.getByRole('link', { name: 'Balloon Pop' }).click()
   await expect(page.locator('.phaser-game canvas')).toBeVisible()
@@ -123,9 +117,20 @@ test('boots offline and applies only a complete release when the player returns 
   deploy = 'second'
   try {
     await context.setOffline(false)
-    await expect(status).toHaveText('Завантажуємо оновлення…')
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async () => (await navigator.serviceWorker.getRegistration())?.installing?.state,
+        ),
+      )
+      .toBe('installing')
+    const installing = await page.evaluateHandle(
+      async () => (await navigator.serviceWorker.getRegistration())?.installing,
+    )
+    await expectQuietLauncher()
     edge.resolve(staleIndex)
-    await expect(status).toHaveText('Не вдалося оновити')
+    await expect.poll(() => installing.evaluate((worker) => worker!.state)).toBe('redundant')
+    await expectQuietLauncher()
     expect(await entry()).toBe(oldEntry)
     expect((await request.get(new URL(oldEntry!, appUrl).href)).status()).toBe(404)
   } finally {
@@ -150,7 +155,8 @@ test('boots offline and applies only a complete release when the player returns 
   expect(loads).toBe(0)
 
   await page.getByRole('button', { name: 'Back to home' }).click()
-  await expect(status).toHaveText('Оновлено · доступно офлайн')
+  await expect.poll(entry).not.toBe(oldEntry)
+  await expectQuietLauncher()
   const newEntry = await entry()
   expect(newEntry).not.toBe(oldEntry)
   expect(loads).toBe(1)
@@ -160,7 +166,7 @@ test('boots offline and applies only a complete release when the player returns 
   expect(await page.evaluate(async (url) => (await fetch(url!)).ok, oldEntry)).toBe(true)
   await page.reload()
   expect(await entry()).toBe(newEntry)
-  await expect(status).toHaveText('Офлайн · можна грати')
+  await expectQuietLauncher()
   await page.getByRole('link', { name: 'Slingshot Birds' }).click()
   await page.waitForFunction(() => window.__slingshot?.state().canAim === true)
   expect(missingAssets).toEqual([])

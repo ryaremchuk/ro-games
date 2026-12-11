@@ -35,7 +35,7 @@ test('Cloud Paws opens the level picker and starts the first course', async ({ p
   expect(errors).toEqual([])
 })
 
-test('Cloud Paws fills the iPad Home Screen app below the menu fade', async ({ page }) => {
+test('Cloud Paws fills the iPad Home Screen app between the edge fades', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
     Object.defineProperty(navigator, 'standalone', { value: true })
@@ -51,10 +51,11 @@ test('Cloud Paws fills the iPad Home Screen app below the menu fade', async ({ p
   const menu = page.getByRole('button', { name: 'До вибору рівня' })
   await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, width: 1024, height: 768 })
   await expect(menu).toHaveCSS('top', '60px')
-  const background = await page
+  const fade = await page
     .locator('.game-surface')
     .evaluate((surface) => getComputedStyle(surface, '::after').backgroundImage)
-  expect(background).toContain('linear-gradient')
+  expect(fade).toContain('linear-gradient(to top,')
+  expect(fade.match(/linear-gradient\(/g)).toHaveLength(2)
   await menu.click()
   await expect(page.getByRole('region', { name: 'Вибір рівня Хмаролапа' })).toBeVisible()
 })
