@@ -1,8 +1,10 @@
-import { useRef } from 'react'
+import { useRef, useSyncExternalStore } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { games } from '../games/registry'
 import { levelFor } from '../shared/level'
+import { getUpdateStatus, subscribeToUpdates } from '../shared/swUpdate'
+import UpdateStatus from '../shared/UpdateStatus'
 import starIcon from '../shared/art/level-star.webp'
 import './HomePage.css'
 
@@ -41,6 +43,7 @@ const PROPS: Prop[] = [
 /** Picture-only launcher: one big tile per game (a 3-4yo can't read yet). */
 export default function HomePage() {
   const navigate = useNavigate()
+  const updateStatus = useSyncExternalStore(subscribeToUpdates, getUpdateStatus)
   // Hidden adult entrance to #/viewport-debug: 7 fast taps on the launcher
   // BACKGROUND (tiles don't count). Standalone PWAs have no address bar, so a
   // gesture is the only way to reach diagnostics on the installed app.
@@ -70,7 +73,11 @@ export default function HomePage() {
         ))}
       </div>
 
-      <div className="home-grid" style={{ '--rows': rows } as CSSProperties}>
+      <div
+        className="home-grid"
+        style={{ '--rows': rows } as CSSProperties}
+        inert={updateStatus?.phase === 'applying'}
+      >
         {games.map((game) => {
           // The SAME level the in-game badge shows (shared/level.ts —
           // level = stars + 1). Shown once the child has passed a level
@@ -97,6 +104,7 @@ export default function HomePage() {
           )
         })}
       </div>
+      {updateStatus && <UpdateStatus status={updateStatus} />}
     </main>
   )
 }

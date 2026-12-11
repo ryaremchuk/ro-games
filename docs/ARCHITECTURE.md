@@ -217,12 +217,20 @@ still read on the narrowest viewport.
 
 ## PWA & hosting
 
-- `vite-plugin-pwa` generates the service worker and builds the browser and PWA
-  icons from `public/ro-star.png` via `pwa-assets.config.ts`.
+- `vite-plugin-pwa` injects the build's file list and checksums into `src/sw.ts`
+  and builds the browser and PWA icons from `public/ro-star.png`.
 - `base: '/ro-games/'` in `vite.config.ts` matches the Pages project path.
   `HashRouter` sidesteps the SPA deep-link 404 on Pages.
-- Offline: the SW precaches the built assets so games run without wifi and the
-  app can be added to the iPad home screen (fullscreen, standalone).
+- Each release gets its own cache. The service worker verifies every game file
+  before activation and reuses unchanged assets. The previous two caches can
+  still serve older asset URLs requested by open games in other tabs.
+- `src/shared/swUpdate.ts` checks at launch, on returning to the foreground,
+  on reconnect and periodically while visible. The launcher shows the update
+  state and reloads once after activation. Games can run while files download
+  and the reload waits until the player returns to the launcher.
+- After one complete online install, the launcher and every game can open
+  offline. A failed update leaves the active release available and retries
+  when the app is visible and connected.
 
 ## CI/CD
 

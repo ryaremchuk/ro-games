@@ -1,0 +1,60 @@
+.update-status {
+  display: flex;
+  flex: 0 0 var(--update-status-height);
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 6px;
+  max-width: 100%;
+  z-index: 1;
+}
+
+.update-status-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 1px solid #d8bc98;
+  border-radius: 999px;
+  background: #fff8e8;
+  color: #46314f;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.25;
+}
+
+.update-status-activity {
+  flex: 0 0 16px;
+  height: 16px;
+  border: 2px solid #d8bc98;
+  border-top-color: #426e5c;
+  border-radius: 50%;
+  animation: update-status-spin 0.9s linear infinite;
+}
+
+.update-status-retry {
+  --felt-radius: 50%;
+  position: relative;
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+}
+
+.update-status-retry img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+@keyframes update-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-status-activity {
+    animation: none;
+  }
+}
