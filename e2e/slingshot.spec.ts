@@ -12,6 +12,31 @@ const waitForAimable = (page: Page) =>
     timeout: 20_000,
   })
 
+test('slingshot: the Home button catches a touch near its corner on a portrait phone', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('./#/slingshot')
+  await waitForAimable(page)
+
+  const home = page.getByRole('button', { name: 'Back to home' })
+  const bounds = (await home.boundingBox())!
+  const windowTouches = await page.evaluateHandle(() => {
+    const seen = { count: 0 }
+    window.addEventListener('touchstart', () => seen.count++)
+    return seen
+  })
+  const touch = await page.context().newCDPSession(page)
+  await touch.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x: bounds.x + 3, y: bounds.y + 3 }],
+  })
+  expect((await readState(page)).aiming).toBe(false)
+  expect(await windowTouches.evaluate((seen) => seen.count)).toBe(0)
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect(page.getByRole('link', { name: 'Slingshot Birds' })).toBeVisible()
+})
+
 /**
  * Drive the REAL input path (pointerdown → pointermove → pointerup), unlike
  * the __slingshot.flick() hook which calls the scene's aim/release internals

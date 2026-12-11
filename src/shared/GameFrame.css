@@ -1,4 +1,5 @@
 .game-frame {
+  --game-controls-top: calc(var(--app-safe-top) + 12px);
   position: relative;
   height: 100%;
   width: 100%;
@@ -8,6 +9,7 @@
 .game-surface {
   position: absolute;
   inset: 0;
+  isolation: isolate;
 }
 
 .home-button,
@@ -20,21 +22,43 @@
 }
 
 .home-button {
-  top: max(12px, env(safe-area-inset-top));
-  display: grid;
-  place-items: center;
+  top: var(--game-controls-top);
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-.home-button img {
+/* The felt face moves on press while the button's full hit area stays put. */
+.home-button-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.home-button:active .home-button-face {
+  transform: scale(0.93);
+}
+
+.home-button:focus-visible {
+  outline: 3px solid #315a56;
+  outline-offset: 3px;
+}
+
+.home-button-face img {
   width: 68%;
   height: 68%;
   object-fit: contain;
-  pointer-events: none;
 }
 
 /* Keep the badge beneath Home, clear of each game's own panels and controls. */
 .level-badge {
-  top: calc(max(12px, env(safe-area-inset-top)) + 66px);
+  top: calc(var(--game-controls-top) + 66px);
   display: flex;
   flex-direction: column;
   align-items: center;

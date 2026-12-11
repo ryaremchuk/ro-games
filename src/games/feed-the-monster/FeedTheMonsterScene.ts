@@ -80,7 +80,8 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
   bodyR = 0
   /** @internal Exposed for MonsterRig (current visible growth scale). */
   growth = 1
-  /** Cached iOS safe-area inset (CSS px), refreshed on create + every resize. */
+  /** Top and bottom clearance in CSS px. */
+  private safeInsetTop = 0
   private safeInsetBottom = 0
 
   private roundNumber = 0
@@ -303,6 +304,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
 
   create(): void {
     this.dpr = Math.min(window.devicePixelRatio || 1, 3)
+    this.safeInsetTop = safeAreaInset('top')
     this.safeInsetBottom = safeAreaInset('bottom')
     this.bodyR = Math.min(Math.min(this.scale.width, this.scale.height) * 0.17, this.px(150))
 
@@ -631,11 +633,13 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
     const vp = viewportSize()
     const w = vp.width * this.dpr
     const h = vp.height * this.dpr
-    if (w === this.scale.width && h === this.scale.height) return
-    // Re-read the safe-area inset: an orientation change flips which edges the
-    // notch/home-indicator occupy, so a landscape↔portrait swap changes it.
-    this.safeInsetBottom = safeAreaInset('bottom')
-    this.scale.resize(w, h)
+    const resized = w !== this.scale.width || h !== this.scale.height
+    const top = safeAreaInset('top')
+    const bottom = safeAreaInset('bottom')
+    if (!resized && top === this.safeInsetTop && bottom === this.safeInsetBottom) return
+    this.safeInsetTop = top
+    this.safeInsetBottom = bottom
+    if (resized) this.scale.resize(w, h)
     this.layout()
   }
 
@@ -741,12 +745,6 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
   // ─── Layout (RESIZE-safe for portrait + landscape) ───────────────────────
 
   /**
-   * The iOS home-indicator / notch inset at the bottom edge, in backing px.
-   * Drags that begin on the very bottom strip trigger the system minimize
-   * gesture, so the tray must clear it; full-bleed canvases don't inherit the
-   * inset the way padded DOM does, so we fold it into the layout explicitly.
-   */
-  /**
    * Live snapshot the pure ./layout geometry reads from.
    * @internal Exposed for Tray (its slot/plate/snap geometry reads from it).
    */
@@ -757,6 +755,7 @@ export default class FeedTheMonsterScene extends Phaser.Scene {
       dpr: this.dpr,
       bodyR: this.bodyR,
       growth: this.growth,
+      safeInsetTop: this.safeInsetTop,
       safeInsetBottom: this.safeInsetBottom,
     }
   }

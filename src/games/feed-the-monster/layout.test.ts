@@ -25,7 +25,9 @@ import {
   recipeCells,
   recipePanel,
   recipeWidthRatio,
+  panelCenterY,
   panelBottom,
+  PANEL_H_CSS,
   RECIPE_TILE_CSS,
   VISITOR_TAP_MIN_CSS,
   type LayoutMetrics,
@@ -33,9 +35,26 @@ import {
 
 // A clean synthetic viewport (dpr 1, round numbers) so every expectation is
 // exact arithmetic, not a magic constant.
-const m: LayoutMetrics = { w: 1000, h: 1000, dpr: 1, bodyR: 100, growth: 1, safeInsetBottom: 0 }
+const m: LayoutMetrics = {
+  w: 1000,
+  h: 1000,
+  dpr: 1,
+  bodyR: 100,
+  growth: 1,
+  safeInsetTop: 0,
+  safeInsetBottom: 0,
+}
 
 describe('feed-the-monster layout geometry', () => {
+  it('keeps the picture request and the monster below the status bar', () => {
+    const ipad = { ...m, dpr: 2, h: 1536, bodyR: 260, growth: FULL_SCALE, safeInsetTop: 48 }
+    const panelTop = panelCenterY(ipad) / ipad.dpr - PANEL_H_CSS / 2
+    expect(panelTop).toBe(48 + 14)
+    expect(monsterPos(ipad).y - ipad.bodyR * ipad.growth * 1.35).toBeGreaterThanOrEqual(
+      panelBottom(ipad),
+    )
+  })
+
   it('tray sits a proportional share up from the bottom (~81% down)', () => {
     // Fractional margin (h*0.19 = 190) dominates the safe-area floor (60).
     expect(bottomMargin(m)).toBe(190)
@@ -149,6 +168,7 @@ const DEVICES: Array<{ name: string; metrics: LayoutMetrics }> = [
       dpr: 2,
       bodyR: Math.min(1668 * 0.17, 300),
       growth: FULL_SCALE,
+      safeInsetTop: 48,
       safeInsetBottom: 20,
     },
   },
@@ -160,6 +180,7 @@ const DEVICES: Array<{ name: string; metrics: LayoutMetrics }> = [
       dpr: 2,
       bodyR: Math.min(1668 * 0.17, 300),
       growth: FULL_SCALE,
+      safeInsetTop: 48,
       safeInsetBottom: 20,
     },
   },
@@ -171,6 +192,7 @@ const DEVICES: Array<{ name: string; metrics: LayoutMetrics }> = [
       dpr: 3,
       bodyR: Math.min(1179 * 0.17, 450),
       growth: FULL_SCALE,
+      safeInsetTop: 0,
       safeInsetBottom: 21,
     },
   },

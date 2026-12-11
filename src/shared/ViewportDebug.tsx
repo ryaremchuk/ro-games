@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
+import { safeAreaInset } from './viewport'
 
 /**
  * Hidden diagnostics page (#/viewport-debug) for chasing iOS viewport bugs on
  * a real device — not registered in the game registry, adults only. Shows
  * every viewport metric plus colored edge markers so a screenshot tells us
- * exactly which "bottom" each unit reaches:
- *   green = bottom of #root (app shell), blue = 100dvh, red = 100lvh,
- *   the page background (yellow) = the drawable diagnostic surface.
+ * which bottom edge each unit reaches, and whether the fixed viewport extends
+ * any farther than the game shell.
  */
 export default function ViewportDebug() {
   const [, setTick] = useState(0)
@@ -29,26 +29,15 @@ export default function ViewportDebug() {
 
   const vv = window.visualViewport
   const root = document.getElementById('root')
-  const probe = (property: string): string => {
+  const probe = (sizing: string): string => {
     const el = document.createElement('div')
-    el.style.position = 'fixed'
-    el.style.visibility = 'hidden'
-    el.style.height = property
+    el.style.cssText = `position:fixed;visibility:hidden;${sizing}`
     document.body.appendChild(el)
     const px = el.getBoundingClientRect().height.toFixed(1)
     el.remove()
     return px
   }
-  const env = (name: string): string => {
-    const el = document.createElement('div')
-    el.style.position = 'fixed'
-    el.style.visibility = 'hidden'
-    el.style.height = `env(${name}, -1px)`
-    document.body.appendChild(el)
-    const px = el.getBoundingClientRect().height.toFixed(1)
-    el.remove()
-    return px
-  }
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone
 
   const rows: Array<[string, string]> = [
     ['screen.width × height', `${screen.width} × ${screen.height}`],
@@ -56,20 +45,29 @@ export default function ViewportDebug() {
     ['visualViewport W × H', vv ? `${vv.width.toFixed(1)} × ${vv.height.toFixed(1)}` : 'n/a'],
     ['visualViewport offsetTop', vv ? vv.offsetTop.toFixed(1) : 'n/a'],
     ['#root clientW × H', root ? `${root.clientWidth} × ${root.clientHeight}` : 'n/a'],
-    ['100svh / 100dvh / 100lvh', `${probe('100svh')} / ${probe('100dvh')} / ${probe('100lvh')}`],
-    ['100vh', probe('100vh')],
-    ['safe-area top / bottom', `${env('safe-area-inset-top')} / ${env('safe-area-inset-bottom')}`],
+    ['Fixed inset: 0 height', probe('inset:0')],
+    [
+      '100svh / 100dvh / 100lvh',
+      `${probe('height:100svh')} / ${probe('height:100dvh')} / ${probe('height:100lvh')}`,
+    ],
+    [
+      'Safe-area top / bottom',
+      `${probe('height:env(safe-area-inset-top, 0px)')} / ${safeAreaInset('bottom')}`,
+    ],
+    ['App top clearance', safeAreaInset('top').toFixed(1)],
     ['devicePixelRatio', String(window.devicePixelRatio)],
     ['standalone display-mode', String(window.matchMedia('(display-mode: standalone)').matches)],
+    ['iOS Home Screen', String(standalone ?? 'n/a')],
   ]
 
-  const marker = (height: string, color: string, label: string, offset: number) => (
+  const marker = (column: number, height: string | undefined, color: string, label: string) => (
     <div
       style={{
         position: 'fixed',
         top: 0,
-        left: 0,
-        width: '100%',
+        left: `${column * 25}%`,
+        width: '25%',
+        bottom: height ? undefined : 0,
         height,
         pointerEvents: 'none',
         borderBottom: `4px solid ${color}`,
@@ -80,7 +78,7 @@ export default function ViewportDebug() {
         style={{
           position: 'absolute',
           bottom: 4,
-          left: 8 + offset,
+          left: 8,
           color,
           font: 'bold 12px monospace',
           background: 'rgba(255,255,255,0.85)',
@@ -100,7 +98,7 @@ export default function ViewportDebug() {
         background: '#fff3bf',
         color: '#1a1a1a',
         font: '13px/1.6 monospace',
-        padding: '60px 16px 16px',
+        padding: 'calc(var(--app-safe-top) + 80px) 16px 16px',
         // The page itself paints the shell yellow; touches log a dot so the
         // "can I draw at the very bottom?" question is answerable here too.
         touchAction: 'none',
@@ -121,9 +119,10 @@ export default function ViewportDebug() {
           ))}
         </tbody>
       </table>
-      {marker(`${root?.clientHeight ?? 0}px`, '#2f9e44', '#root', 0)}
-      {marker('100dvh', '#1971c2', '100dvh', 140)}
-      {marker('100lvh', '#e03131', '100lvh', 230)}
+      {marker(0, `${root?.clientHeight ?? 0}px`, '#2f9e44', '#root')}
+      {marker(1, '100dvh', '#1971c2', '100dvh')}
+      {marker(2, undefined, '#7048e8', 'fixed inset: 0')}
+      {marker(3, '100lvh', '#e03131', '100lvh')}
     </div>
   )
 }

@@ -7,7 +7,7 @@
   overflow: hidden;
   --mat-padding: clamp(12px, 2.35vmin, 24px);
   --update-status-height: 0px;
-  padding: max(var(--mat-padding), env(safe-area-inset-top))
+  padding: max(var(--mat-padding), calc(var(--app-safe-top) + 8px))
     max(var(--mat-padding), env(safe-area-inset-right))
     max(var(--mat-padding), env(safe-area-inset-bottom))
     max(var(--mat-padding), env(safe-area-inset-left));
@@ -22,7 +22,7 @@
 .home::before {
   content: '';
   position: absolute;
-  inset: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-right))
+  inset: max(5px, var(--app-safe-top)) max(5px, env(safe-area-inset-right))
     max(5px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
   border: clamp(1px, 0.25vmin, 3px) dashed rgba(171, 100, 65, 0.63);
   border-radius: clamp(18px, 5vmin, 64px);

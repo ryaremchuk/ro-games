@@ -35,6 +35,30 @@ test('Cloud Paws opens the level picker and starts the first course', async ({ p
   expect(errors).toEqual([])
 })
 
+test('Cloud Paws fills the iPad Home Screen app below the menu fade', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })
+    Object.defineProperty(navigator, 'standalone', { value: true })
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 })
+  })
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('./#/cloud-paws')
+  // Simulate 100dvh excluding a strip that the fixed viewport can still fill.
+  await page.addStyleTag({ content: '#root { height: calc(100dvh - 32px) }' })
+  await page.getByRole('button', { name: 'Рівень 1. Сад під хмарами' }).click()
+
+  const canvas = page.locator('.cloud-paws-stage canvas')
+  const menu = page.getByRole('button', { name: 'До вибору рівня' })
+  await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, width: 1024, height: 768 })
+  await expect(menu).toHaveCSS('top', '60px')
+  const background = await page
+    .locator('.game-surface')
+    .evaluate((surface) => getComputedStyle(surface, '::after').backgroundImage)
+  expect(background).toContain('linear-gradient')
+  await menu.click()
+  await expect(page.getByRole('region', { name: 'Вибір рівня Хмаролапа' })).toBeVisible()
+})
+
 // Tiles must shrink to fit: the launcher never scrolls, on any screen.
 const viewports = [
   { name: 'iPad portrait', width: 834, height: 1112 },

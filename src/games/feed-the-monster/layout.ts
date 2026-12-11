@@ -21,7 +21,6 @@ export interface XY {
 // The task panel lives at the very top of the screen, in its own bar — detached
 // from the friend. Exported: the scene draws the panel bar against these too.
 export const PANEL_H_CSS = 96
-const PANEL_CENTER_Y_CSS = 58
 /** Clearance the bar keeps from the top edge, CSS px (a physical minimum). */
 const PANEL_TOP_MARGIN_CSS = 14
 
@@ -32,7 +31,7 @@ const PANEL_TOP_MARGIN_CSS = 14
  * from under it, and the pot's recipe panel that must never reach into it.
  */
 export function panelCenterY(m: LayoutMetrics): number {
-  return px(m, Math.max(PANEL_CENTER_Y_CSS, PANEL_H_CSS / 2 + PANEL_TOP_MARGIN_CSS))
+  return px(m, m.safeInsetTop + PANEL_TOP_MARGIN_CSS + PANEL_H_CSS / 2)
 }
 
 /** Bottom edge of the top task bar, backing px. */
@@ -69,6 +68,8 @@ export interface LayoutMetrics {
   bodyR: number
   /** Current friend growth multiplier. */
   growth: number
+  /** Top clearance for the status bar in CSS px. */
+  safeInsetTop: number
   /** iOS safe-area bottom inset in CSS px. */
   safeInsetBottom: number
 }

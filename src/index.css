@@ -2,6 +2,10 @@
   box-sizing: border-box;
 }
 
+:root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
+}
+
 html,
 body {
   height: 100%;
@@ -38,6 +42,26 @@ body {
   height: 100%;
   height: 100dvh;
   background-color: var(--linen-color);
+}
+
+.ipad-home-screen {
+  /* The status bar blur can extend beyond the inset iPadOS reports. */
+  --app-safe-top: max(env(safe-area-inset-top, 0px), 48px);
+}
+
+.ipad-home-screen #root {
+  /* Let the fixed containing block set the bottom edge of the app. */
+  inset: 0;
+  height: auto;
+}
+
+.ipad-home-screen :is(.home, .game-surface)::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(var(--app-safe-top) + 16px);
+  background: linear-gradient(var(--linen-color) calc(var(--app-safe-top) / 2), transparent);
+  pointer-events: none;
 }
 
 button {

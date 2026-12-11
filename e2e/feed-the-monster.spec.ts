@@ -204,6 +204,31 @@ test('feed: round 1 lays a full tray and a picture request', async ({ page }) =>
   await page.screenshot({ path: 'e2e/__screenshots__/feed-round1.png' })
 })
 
+test('feed: the Home button and request move below the iPad status bar on resume', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto('./#/feed-the-monster')
+  await waitForReady(page)
+  const before = await waitTraySettled(page)
+
+  // Reproduce the new inset being reported on resume at the same viewport size.
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--app-safe-top', '48px')
+    window.dispatchEvent(new Event('pageshow'))
+  })
+
+  const home = page.getByRole('button', { name: 'Back to home' })
+  expect((await home.boundingBox())?.y).toBe(60)
+  expect((await page.getByLabel('Level 1', { exact: true }).boundingBox())?.y).toBe(126)
+  const after = await readState(page)
+  expect(after.round).toBe(before.round)
+  expect(after.bubbleBox.yCss - before.bubbleBox.yCss).toBe(48)
+  expect(after.bubbleBox.yCss - after.bubbleBox.hCss / 2).toBeGreaterThan(48)
+  await home.click()
+  await expect(page.getByRole('link', { name: 'Feed the Monster' })).toBeVisible()
+})
+
 test('feed: dragging the right food feeds the monster; wrong food is spat back', async ({
   page,
 }) => {

@@ -65,7 +65,7 @@
 .shelf {
   position: relative;
   z-index: 2;
-  margin-top: max(12px, env(safe-area-inset-top));
+  margin-top: var(--game-controls-top);
   height: clamp(56px, 9vmin, 78px);
   width: min(72vw, 760px);
   background: linear-gradient(#ede0f3, #d3c0df);

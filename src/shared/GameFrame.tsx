@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import type { ReactNode, SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { unlockAudio } from './audio'
 import { setLevelHidden, subscribeLevel, visibleLevel } from './level'
@@ -19,6 +19,12 @@ interface GameFrameProps {
   children: ReactNode
 }
 
+// Phaser also listens on window. Keep the button's native click and keep its
+// touch and mouse events out of the game.
+function stopGameInput(event: SyntheticEvent) {
+  event.stopPropagation()
+}
+
 /**
  * Shared chrome around every game: a full-bleed surface plus a persistent
  * "home" button and the standardized level badge, and it unlocks audio on the
@@ -28,6 +34,7 @@ interface GameFrameProps {
  */
 export default function GameFrame({ title, gameId, children }: GameFrameProps) {
   const navigate = useNavigate()
+  const homeMouseDown = useRef(false)
 
   const subscribe = useCallback(
     (onChange: () => void) => (gameId ? subscribeLevel(gameId, onChange) : () => {}),
@@ -57,11 +64,28 @@ export default function GameFrame({ title, gameId, children }: GameFrameProps) {
       </div>
       <button
         type="button"
-        className="home-button felt-button"
+        className="home-button"
+        onTouchStart={stopGameInput}
+        onTouchEnd={stopGameInput}
+        onTouchCancel={stopGameInput}
+        onMouseDown={(event) => {
+          homeMouseDown.current = true
+          stopGameInput(event)
+        }}
+        onMouseLeave={() => {
+          homeMouseDown.current = false
+        }}
+        onMouseUp={(event) => {
+          // A drag that began in the game can still release over Home.
+          if (homeMouseDown.current) stopGameInput(event)
+          homeMouseDown.current = false
+        }}
         onClick={() => navigate('/')}
         aria-label="Back to home"
       >
-        <img src={homeIcon} alt="" />
+        <span className="home-button-face felt-button">
+          <img src={homeIcon} alt="" />
+        </span>
       </button>
       {level !== null && (
         <div key={level} className="level-badge felt-level" aria-label={`Level ${level}`}>

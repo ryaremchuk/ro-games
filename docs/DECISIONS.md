@@ -56,12 +56,17 @@ and offline play. Icons are generated from one `public/ro-star.png` via
 screen-minus-status-bar while anchoring it at the top — leaving a dead strip at
 the physical bottom that is **outside the webview**: `100lvh` reports the full
 screen but never renders there, and no CSS can paint it (iPad both
-orientations, iPhone portrait). `default` places the webview below an opaque
-status bar and it reaches the bottom edge. iOS bakes this setting in at
-Add-to-Home-Screen time, so changing it means re-adding the icon.
+orientations, iPhone portrait). The app keeps `default` because changing
+the status bar style affects new installations and would require re-adding
+the icon to retest an existing installation.
 
-The app shell follows `100dvh` and Phaser measures that same shell after CSS
-resizes and on resume. The document background is linen from the first paint.
+The app shell follows `100dvh` in the browser. On iPad in standalone mode the
+shell pins to both edges of the fixed viewport so the games use the available
+space down to its bottom edge. Phaser measures that same shell after CSS resizes
+and on resume. The linen document background continues into a fade across the
+launcher and game surfaces at the top. Shared clearance keeps the controls and
+the feeding prompt below the status bar overlay.
+`#/viewport-debug` marks where the shell and a fixed inset reach separately.
 [WebKit #316008](https://bugs.webkit.org/show_bug.cgi?id=316008) tracks cases
 where `100lvh` overstates the available height in standalone mode.
 [WebKit #313800](https://bugs.webkit.org/show_bug.cgi?id=313800) tracks the

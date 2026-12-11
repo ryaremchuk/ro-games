@@ -370,7 +370,7 @@ function Row({
  */
 const shell: CSSProperties = {
   position: 'fixed',
-  top: 'max(12px, env(safe-area-inset-top))',
+  top: 'var(--game-controls-top)',
   right: 'max(12px, env(safe-area-inset-right))',
   zIndex: 1000,
   display: 'flex',

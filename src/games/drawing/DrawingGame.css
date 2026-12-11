@@ -14,7 +14,7 @@
     'kit' auto / minmax(0, 1fr);
   gap: var(--studio-gap);
   justify-items: center;
-  padding: max(var(--studio-edge), env(safe-area-inset-top))
+  padding: max(var(--studio-edge), calc(var(--app-safe-top) + 12px))
     max(var(--studio-edge), env(safe-area-inset-right))
     max(var(--studio-edge), env(safe-area-inset-bottom))
     max(var(--studio-edge), env(safe-area-inset-left));
