@@ -20,7 +20,7 @@ const controls = {
 const jumpPace = 1.2
 const jumpAirtime = 1.4 / jumpPace
 const jumpHeight = 0.8
-const minimumRiseScale = 0.76
+const minimumRiseScale = 0.38
 const jumpProfiles = {
   standard: {
     launch: jumpHeight / jumpAirtime,
@@ -57,6 +57,7 @@ export class CloudPawsMovement {
   private edgeGrace = 0
   private jumpBuffer: { remaining: number; held: boolean } | null = null
   private heldJump: HeldJump | null = null
+  private airJumpAvailable = false
 
   get fell(): boolean {
     return this.altitude < this.lastGround - 0.48
@@ -120,6 +121,7 @@ export class CloudPawsMovement {
     this.airProfile = jumpProfiles.spring
     this.edgeGrace = 0
     this.heldJump = null
+    this.airJumpAvailable = false
     this.clearJumpBuffer()
   }
 
@@ -128,26 +130,30 @@ export class CloudPawsMovement {
   }
 
   requestJump(profile: MovementProfileOverride, held: boolean): boolean {
-    if (this.footing || this.edgeGrace > 0) {
-      this.launch(profile?.jumpPower ?? standard.jumpPower, jumpProfiles.standard)
-      const gravity = (profile?.gravity ?? standard.gravity) * jumpProfiles.standard.gravity
-      if (gravity > 0 && this.verticalSpeed > 0) {
-        const holdGravity = gravity * controls.heldRiseGravity
-        const holdTime = Math.min(controls.jumpFullHold, this.verticalSpeed / holdGravity)
-        const speedAfterHold = this.verticalSpeed - holdGravity * holdTime
-        const heightDuringHold = ((this.verticalSpeed + speedAfterHold) * holdTime) / 2
-        this.heldJump = {
-          start: this.altitude,
-          shortRise: (minimumRiseScale * this.verticalSpeed ** 2) / (2 * gravity),
-          fullRise: heightDuringHold + speedAfterHold ** 2 / (2 * gravity),
-          age: 0,
-          released: !held,
-        }
-      }
-      return true
+    const fromGround = this.footing !== null || this.edgeGrace > 0
+    const fromAir = this.airJumpAvailable && this.verticalSpeed > 0
+    if (!fromGround && !fromAir) {
+      this.jumpBuffer = { remaining: controls.jumpBuffer, held }
+      return false
     }
-    this.jumpBuffer = { remaining: controls.jumpBuffer, held }
-    return false
+
+    this.launch(profile?.jumpPower ?? standard.jumpPower, jumpProfiles.standard)
+    this.airJumpAvailable = fromGround
+    const gravity = (profile?.gravity ?? standard.gravity) * jumpProfiles.standard.gravity
+    if (gravity > 0 && this.verticalSpeed > 0) {
+      const holdGravity = gravity * controls.heldRiseGravity
+      const holdTime = Math.min(controls.jumpFullHold, this.verticalSpeed / holdGravity)
+      const speedAfterHold = this.verticalSpeed - holdGravity * holdTime
+      const heightDuringHold = ((this.verticalSpeed + speedAfterHold) * holdTime) / 2
+      this.heldJump = {
+        start: this.altitude,
+        shortRise: (minimumRiseScale * this.verticalSpeed ** 2) / (2 * gravity),
+        fullRise: heightDuringHold + speedAfterHold ** 2 / (2 * gravity),
+        age: 0,
+        released: !held,
+      }
+    }
+    return true
   }
 
   releaseJump(): void {
@@ -246,6 +252,7 @@ export class CloudPawsMovement {
       this.verticalSpeed = 0
       this.airProfile = jumpProfiles.spring
       this.heldJump = null
+      this.airJumpAvailable = false
       this.footing = landing
     }
   }

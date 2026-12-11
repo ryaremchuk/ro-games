@@ -197,19 +197,55 @@ describe('Cloud Paws', () => {
       }
       return peak
     })
-    expect(heights[0]).toBeCloseTo(0.21, 2)
+    expect(heights[0]).toBeCloseTo(0.106, 2)
     expect(heights[1]).toBeGreaterThan(heights[0] + 0.07)
     expect(heights[2]).toBeGreaterThan(heights[1] + 0.07)
     expect(heights[2]).toBeCloseTo(0.39, 2)
     expect(heights[3]).toBe(heights[2])
   })
 
-  it('clears the first uphill bramble with a tap and immediate release', () => {
+  it.each([
+    { held: false, extraRise: 0.106 },
+    { held: true, extraRise: 0.39 },
+  ])('allows one extra jump during ascent with held=$held', ({ held, extraRise }) => {
+    const floor = track('flat', 'ground', [
+      [0, 0],
+      [5, 0],
+    ])
+    const movement = new CloudPawsMovement()
+    const delta = 1 / 120
+    const advance = () => movement.followTerrain(delta, [floor], undefined)
+    movement.placeOn(0, 0, floor)
+    expect(movement.requestJump(undefined, false)).toBe(true)
+    for (let i = 0; i < 18; i++) advance()
+
+    const boostAt = movement.altitude
+    expect(movement.requestJump(undefined, held)).toBe(true)
+    expect(movement.altitude).toBe(boostAt)
+    advance()
+    expect(movement.altitude).toBeGreaterThan(boostAt)
+    expect(movement.requestJump(undefined, true)).toBe(false)
+
+    let peak = movement.altitude
+    for (let i = 0; i < 240 && !movement.footing; i++) {
+      advance()
+      peak = Math.max(peak, movement.altitude)
+    }
+    expect(peak - boostAt).toBeCloseTo(extraRise, 2)
+    expect(movement.footing).toBe(floor)
+    expect(movement.requestJump(undefined, false)).toBe(true)
+    advance()
+    expect(movement.requestJump(undefined, false)).toBe(true)
+  })
+
+  it('clears the first uphill bramble with a brief hold', () => {
     const run = new CloudPawsRun(sleepingIsland)
     run.tap()
     reach(run, 9.55, [5.67])
     run.releaseJump('test-jump')
-    run.tap()
+    run.pressJump('bramble')
+    for (let i = 0; i < 10; i++) run.advance(1 / 60)
+    run.releaseJump('bramble')
     reach(run, 10.65)
     expect(run.position).toBeGreaterThanOrEqual(10.65)
     expect(run.phase).toBe('running')
@@ -241,7 +277,7 @@ describe('Cloud Paws', () => {
       advance()
       peak = Math.max(peak, movement.altitude)
     }
-    expect(peak).toBeCloseTo(0.21, 2)
+    expect(peak).toBeCloseTo(0.106, 2)
   })
   it('stands, jumps in place, and follows the most recently held direction in manual mode', () => {
     const run = new CloudPawsRun(sleepingIsland, undefined, 'manual')
