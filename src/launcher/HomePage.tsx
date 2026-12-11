@@ -54,15 +54,8 @@ export default function HomePage() {
       navigate('/viewport-debug')
     }
   }
-  // The dice tile is a "surprise me" button: jumps straight into a random game.
-  const surprise = () => {
-    const game = games[Math.floor(Math.random() * games.length)]
-    navigate(game.path)
-  }
-  // 3 tiles per row. With the dice surprise tile the grid is a full 3×3 (8
-  // games + dice). The CSS uses the row count to shrink tiles so every row
-  // fits on screen (the launcher must never scroll).
-  const rows = Math.ceil((games.length + 1) / 3)
+  // The CSS uses the row count to fit every game without scrolling.
+  const rows = Math.ceil(games.length / 3)
   return (
     <main className="home linen-surface" onPointerDown={onBackgroundTap}>
       <div className="home-deco" aria-hidden>
@@ -103,9 +96,6 @@ export default function HomePage() {
             </Link>
           )
         })}
-        <button type="button" className="home-tile" onClick={surprise} aria-label="Surprise game">
-          <img className="home-tile-cover" src={art('cover-dice')} alt="" aria-hidden />
-        </button>
       </div>
     </main>
   )

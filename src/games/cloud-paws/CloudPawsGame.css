@@ -1,0 +1,311 @@
+.cloud-paws-levels,
+.cloud-paws-stage {
+  --cloud-paws-safe-top: var(--app-safe-top, env(safe-area-inset-top, 0px));
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.cloud-paws-levels {
+  display: grid;
+  place-items: center;
+  padding: calc(var(--cloud-paws-safe-top) + 65px) max(22px, env(safe-area-inset-right))
+    max(15px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  background-color: #e9e1ed;
+  background-blend-mode: multiply;
+}
+
+.cloud-paws-level-grid {
+  --tile-size: min(26vw, max(60px, calc((100dvh - var(--cloud-paws-safe-top) - 110px) / 2)), 216px);
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, var(--tile-size));
+  gap: clamp(9px, 2vmin, 21px);
+}
+
+.cloud-paws-cloud {
+  position: absolute;
+  width: min(34vw, 285px);
+  pointer-events: none;
+  animation: cloud-paws-drift 6s ease-in-out infinite alternate;
+}
+
+.cloud-paws-cloud-left {
+  left: -7%;
+  bottom: 5%;
+  rotate: -12deg;
+}
+
+.cloud-paws-cloud-right {
+  top: 2%;
+  right: -6%;
+  rotate: 8deg;
+  animation-delay: -3s;
+}
+
+.cloud-paws-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 0;
+  border: 0;
+  border-radius: 20%;
+  background: #b7c6de;
+  box-shadow: 0 4px 8px #4c315045;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition:
+    transform 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.cloud-paws-tile:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.cloud-paws-tile:focus-visible {
+  outline: 3px solid #513f60;
+  outline-offset: 4px;
+}
+
+.cloud-paws-tile-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cloud-paws-locked {
+  background: radial-gradient(ellipse at 28% 15%, #d1cad9, #9d8da9);
+  cursor: default;
+}
+
+.cloud-paws-locked::before {
+  content: '';
+  position: absolute;
+  inset: 5%;
+  border: 1px dashed #685970;
+  border-radius: 17%;
+  pointer-events: none;
+}
+
+.cloud-paws-mystery {
+  width: 57%;
+  max-height: 62%;
+  object-fit: contain;
+  opacity: 0.52;
+  filter: saturate(0.38);
+}
+
+.cloud-paws-number {
+  position: absolute;
+  right: 7%;
+  bottom: 7%;
+  display: grid;
+  place-items: center;
+  width: 25%;
+  min-width: 24px;
+  aspect-ratio: 1;
+  font-size: clamp(14px, 4vmin, 30px);
+}
+
+.cloud-paws-completed {
+  position: absolute;
+  top: 8%;
+  left: 8%;
+  width: 27%;
+  filter: drop-shadow(0 2px 2px #46314f80);
+}
+
+.cloud-paws-lock {
+  position: absolute;
+  bottom: 13%;
+  left: 13%;
+  width: 17%;
+  aspect-ratio: 1.22;
+  border-radius: 22%;
+  background: #62516f;
+}
+
+.cloud-paws-lock::before {
+  content: '';
+  position: absolute;
+  left: 19%;
+  bottom: 59%;
+  width: 62%;
+  height: 85%;
+  border: max(2px, 0.08em) solid #62516f;
+  border-radius: 50% 50% 0 0;
+}
+
+.cloud-paws-stage canvas {
+  display: block;
+  touch-action: none;
+}
+
+.cloud-paws-back,
+.cloud-paws-action {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+
+.cloud-paws-back {
+  top: var(--game-controls-top, max(12px, var(--cloud-paws-safe-top)));
+  right: max(12px, env(safe-area-inset-right));
+}
+
+.cloud-paws-grid-icon {
+  display: grid;
+  grid-template-columns: repeat(2, 10px);
+  gap: 4px;
+}
+
+.cloud-paws-grid-icon i {
+  aspect-ratio: 1;
+  border-radius: 3px;
+  background: #6e5681;
+}
+
+.cloud-paws-bag {
+  position: absolute;
+  top: calc(var(--game-controls-top, max(12px, var(--cloud-paws-safe-top))) + 64px);
+  right: max(12px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 56px;
+  min-height: 39px;
+  padding: 4px 7px;
+  pointer-events: none;
+}
+
+.cloud-paws-bag img {
+  width: 23px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.cloud-paws-actions {
+  position: absolute;
+  right: 0;
+  left: 0;
+  bottom: max(13px, env(safe-area-inset-bottom), 5vmin);
+  display: flex;
+  justify-content: center;
+  gap: 13px;
+  pointer-events: none;
+}
+
+.cloud-paws-action {
+  position: relative;
+  pointer-events: auto;
+  width: clamp(58px, 12vmin, 84px);
+  height: clamp(58px, 12vmin, 84px);
+  font-size: clamp(27px, 5.6vmin, 42px);
+}
+
+.cloud-paws-action img {
+  width: 65%;
+  height: 65%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cloud-paws-play {
+  width: 41%;
+  height: 47%;
+  margin-left: 8%;
+  background: #5a466b;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.cloud-paws-give {
+  background: radial-gradient(ellipse at 20% 20%, #feeeac, #e8ba64);
+  animation: cloud-paws-pulse 2.1s ease-in-out infinite;
+}
+
+.cloud-paws-give[aria-disabled='true'] {
+  animation: none;
+  opacity: 0.68;
+}
+
+.cloud-paws-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cloud-paws-fork {
+  position: absolute;
+  right: 0;
+  bottom: max(22px, env(safe-area-inset-bottom), 6vmin);
+  left: 0;
+  display: flex;
+  justify-content: center;
+  gap: max(11px, 2vmin);
+  pointer-events: none;
+}
+
+.cloud-paws-fork-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(85px, 19vmin, 151px);
+  aspect-ratio: 1.24;
+  border-radius: 29%;
+  pointer-events: auto;
+}
+
+.cloud-paws-fork-tile img {
+  width: 76%;
+  height: 76%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cloud-paws-fork-adventure {
+  background: radial-gradient(ellipse at 30% 20%, #e7f5ee, #95c0b4);
+}
+
+@media (orientation: portrait) {
+  .cloud-paws-level-grid {
+    --tile-size: min(
+      39vw,
+      max(65px, calc((100dvh - var(--cloud-paws-safe-top) - 127px) / 3)),
+      225px
+    );
+    grid-template-columns: repeat(2, var(--tile-size));
+  }
+}
+
+@keyframes cloud-paws-drift {
+  to {
+    transform: translate(9px, -12px);
+  }
+}
+
+@keyframes cloud-paws-pulse {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cloud-paws-cloud,
+  .cloud-paws-tile,
+  .cloud-paws-give {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1,15 +1,38 @@
 import { test, expect } from '@playwright/test'
 import { games } from '../src/games/registry'
 
-// 8 game tiles (links) + 1 dice "surprise" tile (button) = a full 3×3 grid.
-const TILE_COUNT = games.length + 1
+const TILE_COUNT = games.length
 
-test('launcher shows a tile per game plus the dice surprise tile', async ({ page }) => {
+test('launcher shows one tile per game, with Cloud Paws last', async ({ page }) => {
   await page.goto('./')
   await expect(page.getByRole('link')).toHaveCount(games.length)
-  await expect(page.getByRole('button', { name: 'Surprise game' })).toBeVisible()
+  await expect(page.getByRole('link').last()).toHaveAccessibleName(/Хмаролап і сонні острови/)
   await expect(page.locator('.home-tile')).toHaveCount(TILE_COUNT)
   await page.screenshot({ path: 'e2e/__screenshots__/launcher.png' })
+})
+
+test('Cloud Paws opens the level picker and starts the first course', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.goto('./')
+  await page.getByRole('link', { name: 'Хмаролап і сонні острови' }).click()
+  const picker = page.getByRole('region', { name: 'Вибір рівня Хмаролапа' })
+  await expect(picker.getByRole('button')).toHaveCount(6)
+  await expect(picker.getByRole('button', { name: 'Рівень 2. Закрито' })).toBeDisabled()
+  await picker.getByRole('button', { name: 'Рівень 1. Сад під хмарами' }).click()
+  const canvas = page.locator('.cloud-paws-stage canvas')
+  await expect(canvas).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Побігли' })).toBeVisible()
+  await canvas.tap({ position: { x: 260, y: 300 } })
+  await expect(page.getByRole('status', { name: 'Гостинці: 1' })).toBeAttached()
+  const fork = page.getByRole('group', { name: 'Вибір напрямку' })
+  await expect(fork.getByRole('button', { name: 'Летіти вгору' })).toBeVisible()
+  await fork.getByRole('button', { name: 'Головна стежка' }).click()
+  await expect(fork).toHaveCount(0)
+  await page.getByRole('button', { name: 'До вибору рівня' }).click()
+  await expect(picker).toBeVisible()
+  await expect(canvas).toHaveCount(0)
+  expect(errors).toEqual([])
 })
 
 // Tiles must shrink to fit: the launcher never scrolls, on any screen.
@@ -50,15 +73,6 @@ for (const vp of viewports) {
     }
   })
 }
-
-test('the dice tile jumps straight into a random game', async ({ page }) => {
-  const gamePaths = games.map((g) => g.path)
-  await page.goto('./')
-  await page.getByRole('button', { name: 'Surprise game' }).click()
-  await expect
-    .poll(() => new URL(page.url()).hash.replace(/^#/, ''))
-    .toEqual(expect.stringMatching(new RegExp(`^(${gamePaths.join('|')})$`)))
-})
 
 test('opening a game and pressing home returns to the launcher', async ({ page }) => {
   await page.goto('./')

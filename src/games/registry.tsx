@@ -100,4 +100,13 @@ export const games: GameMeta[] = [
     leveled: true,
     component: lazyWithReload(() => import('./memory/MemoryGame')),
   },
+  {
+    id: 'cloud-paws',
+    title: 'Хмаролап і сонні острови',
+    path: '/cloud-paws',
+    color: '#a7cce8',
+    emoji: '🐰',
+    leveled: true,
+    component: lazyWithReload(() => import('./cloud-paws/CloudPawsGame')),
+  },
 ]
