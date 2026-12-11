@@ -20,14 +20,18 @@ export type Bramble = readonly [start: number, end: number, height: number, trac
 export type Secret = { at: number; elevation: number; kind: SecretKind; message: string }
 export type Gift = { at: number; elevation: number; kind: GiftKind }
 
+export interface MovementProfile {
+  walkSpeed: number
+  gravity: number
+  jumpPower: number
+}
+
 export interface Zone {
   at: number
   backdrop: Backdrop
   turf: TerrainColor
   line: string
-  speed?: number
-  gravity?: number
-  jump?: number
+  movement?: Partial<MovementProfile>
 }
 
 export interface Motion {

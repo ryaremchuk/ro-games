@@ -53,31 +53,42 @@ export default class CloudPawsScene extends Phaser.Scene {
     resize()
     this.onReady()
     const stopResize = onViewportResize(resize)
-    this.input.on('pointerdown', this.handlePointer)
+    const gameCanvas = this.game.canvas
+    gameCanvas.addEventListener('pointerdown', this.handlePointerDown)
+    gameCanvas.addEventListener('pointerup', this.handlePointerUp)
+    gameCanvas.addEventListener('pointercancel', this.handlePointerUp)
+    gameCanvas.addEventListener('lostpointercapture', this.handlePointerUp)
     this.input.keyboard?.on('keydown-SPACE', this.handleKey)
     this.input.keyboard?.on('keydown-UP', this.handleKey)
+    this.input.keyboard?.on('keyup-SPACE', this.handleJumpUp)
+    this.input.keyboard?.on('keyup-UP', this.handleJumpUp)
     this.input.keyboard?.on('keydown-LEFT', this.handleDirectionDown)
     this.input.keyboard?.on('keydown-RIGHT', this.handleDirectionDown)
     this.input.keyboard?.on('keyup-LEFT', this.handleDirectionUp)
     this.input.keyboard?.on('keyup-RIGHT', this.handleDirectionUp)
-    window.addEventListener('blur', this.clearDirections)
-    document.addEventListener('visibilitychange', this.clearDirections)
+    window.addEventListener('blur', this.clearControls)
+    document.addEventListener('visibilitychange', this.clearControls)
     const stopInspect = this.installInspection()
     const teardown = () => {
       if (!this.paint) return
       this.paint = null
       stopResize()
       stopInspect?.()
-      this.input.off('pointerdown', this.handlePointer)
+      gameCanvas.removeEventListener('pointerdown', this.handlePointerDown)
+      gameCanvas.removeEventListener('pointerup', this.handlePointerUp)
+      gameCanvas.removeEventListener('pointercancel', this.handlePointerUp)
+      gameCanvas.removeEventListener('lostpointercapture', this.handlePointerUp)
       this.input.keyboard?.off('keydown-SPACE', this.handleKey)
       this.input.keyboard?.off('keydown-UP', this.handleKey)
+      this.input.keyboard?.off('keyup-SPACE', this.handleJumpUp)
+      this.input.keyboard?.off('keyup-UP', this.handleJumpUp)
       this.input.keyboard?.off('keydown-LEFT', this.handleDirectionDown)
       this.input.keyboard?.off('keydown-RIGHT', this.handleDirectionDown)
       this.input.keyboard?.off('keyup-LEFT', this.handleDirectionUp)
       this.input.keyboard?.off('keyup-RIGHT', this.handleDirectionUp)
-      window.removeEventListener('blur', this.clearDirections)
-      document.removeEventListener('visibilitychange', this.clearDirections)
-      this.clearDirections()
+      window.removeEventListener('blur', this.clearControls)
+      document.removeEventListener('visibilitychange', this.clearControls)
+      this.clearControls()
       this.textures.remove(texture.key)
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, teardown)
@@ -111,8 +122,14 @@ export default class CloudPawsScene extends Phaser.Scene {
     this.paint?.(this.scale.width, this.scale.height, this.motion.matches, this.safeTop)
   }
 
-  private handlePointer = (pointer: Phaser.Input.Pointer) => {
-    if (pointer.button === 0 && this.run.mode === 'auto') this.run.tap()
+  private handlePointerDown = (event: PointerEvent) => {
+    if (event.button !== 0 || this.run.mode !== 'auto') return
+    this.game.canvas.setPointerCapture(event.pointerId)
+    this.run.pressJump('canvas:' + event.pointerId)
+  }
+
+  private handlePointerUp = (event: PointerEvent) => {
+    this.run.releaseJump('canvas:' + event.pointerId)
   }
 
   private handleKey = (event: KeyboardEvent) => {
@@ -120,7 +137,11 @@ export default class CloudPawsScene extends Phaser.Scene {
     if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
     event.preventDefault()
     if (this.run.phase === 'finish') this.run.give()
-    else this.run.tap()
+    else this.run.pressJump('keyboard:' + event.code)
+  }
+
+  private handleJumpUp = (event: KeyboardEvent) => {
+    this.run.releaseJump('keyboard:' + event.code)
   }
 
   private handleDirectionDown = (event: KeyboardEvent) => {
@@ -133,5 +154,5 @@ export default class CloudPawsScene extends Phaser.Scene {
     this.run.releaseDirection('keyboard:' + event.code)
   }
 
-  private clearDirections = () => this.run.releaseDirections()
+  private clearControls = () => this.run.releaseControls()
 }

@@ -1,5 +1,6 @@
 import { track } from './course'
 import type { Bramble, RoutePath } from './course'
+import { movementProfiles } from './movement'
 
 // Positions advance in travel order on either path. The cave is drawn facing left.
 const clouds = [
@@ -101,15 +102,19 @@ export const skyPath: RoutePath = {
   tracks: clouds,
   checkpoints: [0, 14.75, 28.7, 42.25],
   zones: [
-    { at: 0, backdrop: 'sky', turf: 'blue', speed: 0.98, line: 'Над хмарами' },
-    { at: 13, backdrop: 'sky', turf: 'blue', speed: 1.02, line: 'Хмарні сходинки' },
+    { at: 0, backdrop: 'sky', turf: 'blue', movement: { walkSpeed: 0.98 }, line: 'Над хмарами' },
+    {
+      at: 13,
+      backdrop: 'sky',
+      turf: 'blue',
+      movement: { walkSpeed: 1.02 },
+      line: 'Хмарні сходинки',
+    },
     {
       at: 28.2,
       backdrop: 'orbit',
       turf: 'blue',
-      speed: 0.84,
-      gravity: 0.87,
-      jump: 0.89,
+      movement: movementProfiles.lowGravity,
       line: 'Низька гравітація',
     },
   ],
@@ -243,8 +248,20 @@ export const cavePath: RoutePath = {
   tracks: tunnels,
   checkpoints: [0, 14.86, 25.15, 40.19],
   zones: [
-    { at: 0, backdrop: 'cave', turf: 'blue', speed: 1.13, line: 'Підземні галереї' },
-    { at: 21.85, backdrop: 'magma', turf: 'plum', speed: 0.98, line: 'Лавове озеро' },
+    {
+      at: 0,
+      backdrop: 'cave',
+      turf: 'blue',
+      movement: { walkSpeed: 1.13 },
+      line: 'Підземні галереї',
+    },
+    {
+      at: 21.85,
+      backdrop: 'magma',
+      turf: 'plum',
+      movement: { walkSpeed: 0.98 },
+      line: 'Лавове озеро',
+    },
   ],
   brambles: caveThorns,
   motions: [

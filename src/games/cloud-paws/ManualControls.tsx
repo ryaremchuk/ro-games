@@ -56,7 +56,21 @@ export default function ManualControls({
         onPointerDown={(event) => {
           if (event.button !== 0 || travelling) return
           event.preventDefault()
-          run.tap()
+          event.currentTarget.setPointerCapture(event.pointerId)
+          run.pressJump('jump-button:pointer:' + event.pointerId)
+        }}
+        onPointerUp={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
+        onPointerCancel={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
+        onLostPointerCapture={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
+        onKeyDown={(event) => {
+          if (event.key !== ' ' && event.key !== 'Enter') return
+          event.preventDefault()
+          if (!event.repeat && !travelling) run.pressJump('jump-button:keyboard:' + event.key)
+        }}
+        onKeyUp={(event) => run.releaseJump('jump-button:keyboard:' + event.key)}
+        onBlur={() => {
+          run.releaseJump('jump-button:keyboard: ')
+          run.releaseJump('jump-button:keyboard:Enter')
         }}
         onClick={(event) => {
           if (event.detail === 0 && !travelling) run.tap()

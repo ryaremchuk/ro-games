@@ -10,6 +10,7 @@ import type { CloudPawsRun } from './run'
 
 const fabricKeys = ['grass', 'honey', 'blue', 'earth', 'plum', 'fleece'] as const
 type Fabric = (typeof fabricKeys)[number]
+type PipeConnector = Extract<TrackConnector, { kind: 'pipe' }>
 interface View {
   path: RoutePath
   position: number
@@ -19,6 +20,9 @@ interface View {
 }
 
 const anchorFor = (path: RoutePath) => (path.direction === 1 ? 0.22 : 0.78)
+const trackThickness = (piece: Track) =>
+  piece.material === 'earth' ? 1.54 : piece.material === 'rock' ? 1.04 : 0.72
+
 export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, art: StageArt) {
   const course = run.course
   const drawing = stageDrawing(ctx, art)
@@ -213,8 +217,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
             ? 'honey'
             : 'blue'
           : zone.turf
-    const thickness =
-      size * (piece.material === 'earth' ? 1.54 : piece.material === 'rock' ? 1.04 : 0.72)
+    const thickness = size * trackThickness(piece)
     const shape = trackOutline(points, thickness)
     const top = yAt(0)
     ctx.save()
@@ -278,13 +281,73 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     ctx.globalAlpha = 1
   }
 
+  function buriedPipe(tile: PipeConnector) {
+    const x = xAt(tile.at)
+    if (x < -size || x > width + size) return
+    const y = yAt(elevationAt(tile.piece, tile.at))
+    const dirtBottom = y + size * trackThickness(tile.piece)
+    const span = size * 0.83
+    const length = size * 0.75
+    const left = x - span / 2
+    const top = dirtBottom - size * 0.12
+    const pipe = art[tile.art]
+
+    // The old sprite supplies woven fabric for the shaft. The track is drawn over its top.
+    ctx.save()
+    ctx.beginPath()
+    ctx.roundRect(left, top, span, length, [0, 0, size * 0.08, size * 0.08])
+    ctx.clip()
+    ctx.drawImage(pipe, 368, 43, 114, pipe.naturalHeight - 43, left, top, span, length)
+    const shade = ctx.createLinearGradient(x, dirtBottom, x, dirtBottom + size * 0.29)
+    shade.addColorStop(0, '#29202ebc')
+    shade.addColorStop(1, '#29202e00')
+    ctx.fillStyle = shade
+    ctx.fillRect(left, top, span, length)
+    ctx.restore()
+  }
+
+  function pipeMouth(tile: PipeConnector) {
+    const cave = tile.piece.group === 'cave'
+    const y = size * 0.19
+    const rim = ctx.createLinearGradient(0, y - size * 0.16, 0, y + size * 0.16)
+    rim.addColorStop(0, cave ? '#385663' : '#8e512b')
+    rim.addColorStop(0.53, cave ? '#527680' : '#af7033')
+    rim.addColorStop(1, cave ? '#95aab0' : '#e6ac57')
+    ctx.beginPath()
+    ctx.ellipse(0, y, size * 0.52, size * 0.167, 0, 0, Math.PI * 2)
+    ctx.fillStyle = rim
+    ctx.shadowColor = cave ? '#2521338c' : '#78391777'
+    ctx.shadowBlur = size * 0.052
+    ctx.shadowOffsetY = size * 0.024
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+
+    const opening = ctx.createLinearGradient(0, y - size * 0.13, 0, y + size * 0.13)
+    opening.addColorStop(0, cave ? '#152a35' : '#32231f')
+    opening.addColorStop(0.43, cave ? '#131d2a' : '#21191a')
+    opening.addColorStop(1, cave ? '#2e4753' : '#5c3d27')
+    ctx.beginPath()
+    ctx.ellipse(0, y, size * 0.43, size * 0.126, 0, 0, Math.PI * 2)
+    ctx.fillStyle = opening
+    ctx.fill()
+
+    ctx.beginPath()
+    ctx.ellipse(0, y, size * 0.49, size * 0.147, 0, 0.12, Math.PI - 0.12)
+    ctx.setLineDash([size * 0.047, size * 0.055])
+    ctx.strokeStyle = cave ? '#c4dce59a' : '#ffe1a18d'
+    ctx.lineWidth = size * 0.019
+    ctx.stroke()
+  }
+
   function connector(tile: TrackConnector) {
     const x = xAt(tile.at)
     if (x < -size || x > width + size) return
     const y = yAt(elevationAt(tile.piece, tile.at))
     ctx.save()
     ctx.translate(x, y)
-    if (tile.kind === 'landing') {
+    if (tile.kind === 'pipe') {
+      pipeMouth(tile)
+    } else {
       ctx.beginPath()
       ctx.ellipse(0, size * 0.125, size * 0.39, size * 0.087, 0, 0, Math.PI * 2)
       ctx.strokeStyle = '#806238a0'
@@ -294,32 +357,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       ctx.lineWidth = size * 0.024
       ctx.setLineDash([size * 0.042, size * 0.029])
       ctx.stroke()
-      ctx.restore()
-      return
     }
-
-    // Mask out the fabric baked into the source. Only the woven rim and shaft sit in the track.
-    const pipe = art[tile.art]
-    const depth = size * (tile.piece.material === 'earth' ? 1.54 : 1.04)
-    ctx.scale(size / 148, (depth + size * 0.055) / 102)
-    ctx.translate(-425, -3)
-    ctx.beginPath()
-    ctx.moveTo(365, 104)
-    ctx.lineTo(365, 39)
-    ctx.bezierCurveTo(344, 34, 346, 13, 361, 6)
-    ctx.quadraticCurveTo(374, -4, 425, -4)
-    ctx.quadraticCurveTo(477, -4, 491, 7)
-    ctx.bezierCurveTo(503, 14, 502, 32, 485, 39)
-    ctx.lineTo(485, 104)
-    ctx.closePath()
-    ctx.clip()
-    const shadows = ctx.createLinearGradient(351, 0, 498, 0)
-    shadows.addColorStop(0, '#473a29')
-    shadows.addColorStop(0.5, '#252829')
-    shadows.addColorStop(1, '#473a29')
-    ctx.fillStyle = shadows
-    ctx.fillRect(345, -4, 155, 108)
-    ctx.drawImage(pipe, 0, 0, 850, 102)
     ctx.restore()
   }
 
@@ -712,8 +750,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const max = view.position + (width * 1.23) / metres
     const water = view.path.waterfall
     if (water && water.at >= min && water.at <= max) waterfall(water.at, water.from, water.to)
+    const connectors = view.path.connectors ?? []
+    for (const tile of connectors) if (tile.kind === 'pipe') buriedPipe(tile)
     for (const piece of view.path.tracks) track(piece, min, max)
-    for (const tile of view.path.connectors ?? []) connector(tile)
+    for (const tile of connectors) connector(tile)
     dressTerrain(min, max)
     drawLandmarks(min, max)
     drawCourseDetails(min, max)

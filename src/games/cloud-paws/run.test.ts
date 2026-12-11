@@ -6,6 +6,7 @@ import { footPose, plantBoot } from './hero'
 import { elevationAt, track } from './course'
 import { canPlay, completedLevels, levels, recordCompletion } from './levels'
 import { CloudPawsRun } from './run'
+import { CloudPawsMovement, movementProfiles } from './movement'
 
 const jumps: Record<string, number[]> = {
   surface: [
@@ -13,6 +14,11 @@ const jumps: Record<string, number[]> = {
   ],
   sky: [5.78, 17.28, 24.03, 31.2, 35.27, 38.14, 43.57, 46.34],
   cave: [6.85, 10.36, 12.86, 18.22, 27.36, 35.73, 38.76, 42.47],
+}
+
+function fullJump(run: CloudPawsRun) {
+  run.releaseJump('test-jump')
+  run.pressJump('test-jump')
 }
 
 function play(run: CloudPawsRun, enterAdventures: boolean) {
@@ -38,8 +44,13 @@ function play(run: CloudPawsRun, enterAdventures: boolean) {
     if (run.phase === 'running') {
       timings[run.path.id] += 1 / 60
       if (run.position >= plan[0]) {
-        plan.shift()
-        run.tap()
+        const at = plan.shift()
+        if (run.path.id === 'cave' && at === 10.36) {
+          run.releaseJump('test-jump')
+          run.tap()
+        } else {
+          fullJump(run)
+        }
       }
     }
     if (run.path.id === 'surface' && previousPath !== 'surface') joins.push(run.position)
@@ -56,7 +67,7 @@ function reach(run: CloudPawsRun, until: number, times: number[] = []) {
     if (run.phase === 'choice') run.choose(false)
     if (run.phase === 'running' && run.position >= planned[0]) {
       planned.shift()
-      run.tap()
+      fullJump(run)
     }
     run.advance(1 / 60)
   }
@@ -102,7 +113,7 @@ describe('Cloud Paws', () => {
     }
   })
 
-  it('extends the reach of a tap jump while shortening and lowering its arc', () => {
+  it('gives a held jump a higher apex and descends 15% faster at that height', () => {
     const flat = track('flat', 'ground', [
       [0, 0],
       [5, 0],
@@ -110,19 +121,57 @@ describe('Cloud Paws', () => {
     const path = { ...sleepingIsland.path, surface: [flat], tracks: [flat] }
     const run = new CloudPawsRun({ ...sleepingIsland, path, adventures: [] })
     run.tap()
-    run.tap()
+    fullJump(run)
     let peak = 0
+    let peakAt = 0
     for (let i = 0; !run.footing && i < 300; i++) {
       run.advance(1 / 120)
-      peak = Math.max(peak, run.altitude)
+      if (run.altitude > peak) {
+        peak = run.altitude
+        peakAt = run.age
+      }
     }
     expect(run.footing).toBe(flat)
-    expect(run.position).toBeCloseTo(1.79, 1)
-    expect(run.age).toBeCloseTo(1.35, 1)
-    expect(peak).toBeCloseTo(0.28, 2)
+    expect(run.position).toBeCloseTo(2, 1)
+    expect(peakAt).toBeCloseTo(0.825, 2)
+    expect(peak).toBeCloseTo(0.39, 2)
+    const ascentGravity = (movementProfiles.standard.gravity * 0.8) / (1.4 / 1.2) ** 2
+    const unassistedFall = Math.sqrt((2 * peak) / ascentGravity)
+    expect(unassistedFall / (run.age - peakAt)).toBeCloseTo(1.15, 1)
   })
 
-  it('clears the first gap and brambles with early taps', () => {
+  it('shares jump handling across gravity profiles while keeping spring launches independent', () => {
+    const floor = track('flat', 'ground', [
+      [0, 0],
+      [5, 0],
+    ])
+    const normal = new CloudPawsMovement()
+    const lunar = new CloudPawsMovement()
+    const spring = new CloudPawsMovement()
+    const moon = movementProfiles.lowGravity
+    const delta = 1 / 120
+
+    normal.placeOn(0, 0, floor)
+    lunar.placeOn(0, 0, floor)
+    spring.placeOn(0, 0, floor)
+    expect(normal.requestJump(undefined, true)).toBe(true)
+    expect(lunar.requestJump(moon, true)).toBe(true)
+    spring.spring(1.47)
+    expect(spring.horizontalStep(delta, 1, false, undefined) / delta).toBe(1)
+    expect(lunar.horizontalStep(delta, 1, false, moon) / delta).toBeCloseTo(0.84 * 1.2 * 1.1)
+
+    spring.followTerrain(delta, [floor], undefined)
+    expect(spring.altitude / delta).toBeCloseTo(1.47 - movementProfiles.standard.gravity * delta)
+    for (let i = 0; i < 216; i++) {
+      normal.followTerrain(delta, [floor], undefined)
+      lunar.followTerrain(delta, [floor], moon)
+    }
+    expect(normal.footing).toBe(floor)
+    expect(lunar.footing).toBeNull()
+    expect(lunar.altitude).toBeGreaterThan(0.25)
+  })
+
+  it('clears the first gap and brambles with early held jumps', () => {
     const run = new CloudPawsRun(sleepingIsland)
     run.tap()
     reach(run, 10.65, [5.14, 9.12])
@@ -130,6 +179,70 @@ describe('Cloud Paws', () => {
     expect(run.phase).toBe('running')
   })
 
+  it('raises the apex with hold duration up to the established maximum', () => {
+    const flat = track('flat', 'ground', [
+      [0, 0],
+      [5, 0],
+    ])
+    const path = { ...sleepingIsland.path, surface: [flat], tracks: [flat] }
+    const heights = [0, 0.16, 0.34, 1].map((hold) => {
+      const run = new CloudPawsRun({ ...sleepingIsland, path, adventures: [] }, undefined, 'manual')
+      const delta = 1 / 120
+      run.pressJump('jump')
+      let peak = 0
+      for (let frame = 0; !run.footing && frame < 240; frame++) {
+        if (frame * delta >= hold) run.releaseJump('jump')
+        run.advance(delta)
+        peak = Math.max(peak, run.altitude)
+      }
+      return peak
+    })
+    expect(heights[0]).toBeCloseTo(0.21, 2)
+    expect(heights[1]).toBeGreaterThan(heights[0] + 0.07)
+    expect(heights[2]).toBeGreaterThan(heights[1] + 0.07)
+    expect(heights[2]).toBeCloseTo(0.39, 2)
+    expect(heights[3]).toBe(heights[2])
+  })
+
+  it('clears the first uphill bramble with a tap and immediate release', () => {
+    const run = new CloudPawsRun(sleepingIsland)
+    run.tap()
+    reach(run, 9.55, [5.67])
+    run.releaseJump('test-jump')
+    run.tap()
+    reach(run, 10.65)
+    expect(run.position).toBeGreaterThanOrEqual(10.65)
+    expect(run.phase).toBe('running')
+  })
+
+  it('keeps a released landing-buffer jump short', () => {
+    const floor = track('flat', 'ground', [
+      [0, 0],
+      [5, 0],
+    ])
+    const movement = new CloudPawsMovement()
+    movement.placeOn(0, 0, floor)
+    movement.requestJump(undefined, true)
+    const delta = 1 / 120
+    const advance = () => {
+      movement.followTerrain(delta, [floor], undefined)
+      return movement.finishStep(delta, undefined, true)
+    }
+    for (let i = 0; i < 90 && movement.altitude < 0.22; i++) advance()
+    for (let i = 0; i < 180 && movement.altitude > 0.06; i++) advance()
+    expect(movement.footing).toBeNull()
+    expect(movement.requestJump(undefined, true)).toBe(false)
+    movement.releaseJump()
+    let jumped = false
+    for (let i = 0; i < 18 && !jumped; i++) jumped = advance()
+    expect(jumped).toBe(true)
+    let peak = 0
+    for (let i = 0; i < 240 && !movement.footing; i++) {
+      advance()
+      peak = Math.max(peak, movement.altitude)
+    }
+    expect(peak).toBeCloseTo(0.21, 2)
+  })
   it('stands, jumps in place, and follows the most recently held direction in manual mode', () => {
     const run = new CloudPawsRun(sleepingIsland, undefined, 'manual')
     const step = () => run.advance(1 / 20)
@@ -179,24 +292,24 @@ describe('Cloud Paws', () => {
       return (run.position - before) / delta
     }
     run.holdDirection('right', 1)
-    expect(speed()).toBeCloseTo(1, 2)
+    expect(speed()).toBeCloseTo(0.78, 2)
     for (let i = 0; i < 58; i++) run.advance(delta)
-    expect(speed()).toBeCloseTo(1.2, 2)
+    expect(speed()).toBeCloseTo(1.09, 2)
     for (let i = 0; i < 59; i++) run.advance(delta)
     expect(speed()).toBeCloseTo(1.4, 2)
     expect(speed()).toBeCloseTo(1.4, 2)
 
     run.holdDirection('left', -1)
-    expect(speed()).toBeCloseTo(-1, 2)
+    expect(speed()).toBeCloseTo(-0.78, 2)
     run.releaseDirection('left')
-    expect(speed()).toBeCloseTo(1, 2)
+    expect(speed()).toBeCloseTo(0.78, 2)
     run.releaseDirection('right')
     expect(speed()).toBe(0)
     run.holdDirection('right', 1)
     for (let i = 0; i < 70; i++) run.advance(delta)
     run.releaseDirection('right')
     run.holdDirection('right', 1)
-    expect(speed()).toBeCloseTo(1, 2)
+    expect(speed()).toBeCloseTo(0.78, 2)
 
     run.setMode('auto')
     expect(speed()).toBeCloseTo(1, 2)
@@ -217,10 +330,16 @@ describe('Cloud Paws', () => {
     expect(run.facing).toBe(1)
 
     const [shaft] = cave.path.motions!
-    run.position = shaft.end + 0.01
-    run.altitude = elevationAt(shaft.to, run.position)
-    run.footing = shaft.to
-    run.advance(1 / 20)
+    run.setMode('auto')
+    reach(
+      run,
+      shaft.end + 0.08,
+      jumps.cave.filter((at) => at < shaft.at),
+    )
+    expect(run.footing).toBe(shaft.to)
+    run.setMode('manual')
+    run.holdDirection('right', 1)
+    for (let i = 0; i < 6 && !run.travel; i++) run.advance(1 / 20)
     expect(run.travel?.kind).toBe('geyser')
     run.releaseDirections()
     for (let i = 0; i < 60; i++) run.advance(1 / 20)
