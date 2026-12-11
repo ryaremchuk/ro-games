@@ -40,6 +40,18 @@ export interface Motion {
   kind: 'magnet' | 'drop' | 'geyser'
 }
 
+export function reverseMotion(motion: Motion): Motion {
+  return {
+    ...motion,
+    at: motion.end,
+    from: motion.to,
+    end: motion.at,
+    to: motion.from,
+    arc: Math.abs(motion.arc),
+    kind: motion.kind === 'drop' ? 'geyser' : motion.kind,
+  }
+}
+
 export type TrackConnector = { at: number; piece: Track } & (
   { kind: 'landing' } | { kind: 'pipe'; art: 'connector' | 'caveConnector' }
 )
@@ -60,7 +72,7 @@ export interface RoutePath {
   brambles: readonly Bramble[]
   secrets: Secret[]
   gifts: Gift[]
-  spring?: { at: number; track: Track; power: number }[]
+  spring?: { at: number; track: Track; power: number; backwards?: true }[]
   motions?: Motion[]
   outfit?: { at: number; wear: Outfit; message: string }
   connectors?: TrackConnector[]

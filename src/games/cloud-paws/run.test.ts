@@ -130,6 +130,108 @@ describe('Cloud Paws', () => {
     expect(run.phase).toBe('running')
   })
 
+  it('stands, jumps in place, and follows the most recently held direction in manual mode', () => {
+    const run = new CloudPawsRun(sleepingIsland, undefined, 'manual')
+    const step = () => run.advance(1 / 20)
+    run.holdDirection('right', 1)
+    for (let i = 0; i < 10; i++) step()
+    const stoppedAt = run.position
+    expect(stoppedAt).toBeGreaterThan(0)
+    run.releaseDirection('right')
+    run.tap()
+    step()
+    expect(run.altitude).toBeGreaterThan(0)
+    expect(run.position).toBe(stoppedAt)
+    for (let i = 0; i < 35; i++) step()
+    expect(run.footing).not.toBeNull()
+    expect(run.position).toBe(stoppedAt)
+
+    run.holdDirection('right', 1)
+    run.holdDirection('left', -1)
+    step()
+    expect(run.facing).toBe(-1)
+    expect(run.position).toBeLessThan(stoppedAt)
+    run.releaseDirection('left')
+    step()
+    expect(run.facing).toBe(1)
+    expect(run.position).toBeCloseTo(stoppedAt)
+
+    run.setMode('auto')
+    step()
+    expect(run.position).toBeGreaterThan(stoppedAt)
+    run.setMode('manual')
+    const paused = run.position
+    step()
+    expect(run.position).toBe(paused)
+  })
+
+  it('ramps a held direction to 140% speed and restarts the ramp after a turn or release', () => {
+    const flat = track('flat', 'ground', [
+      [0, 0],
+      [5, 0],
+    ])
+    const path = { ...sleepingIsland.path, surface: [flat], tracks: [flat] }
+    const run = new CloudPawsRun({ ...sleepingIsland, path, adventures: [] }, undefined, 'manual')
+    const delta = 1 / 120
+    const speed = () => {
+      const before = run.position
+      run.advance(delta)
+      return (run.position - before) / delta
+    }
+    run.holdDirection('right', 1)
+    expect(speed()).toBeCloseTo(1, 2)
+    for (let i = 0; i < 58; i++) run.advance(delta)
+    expect(speed()).toBeCloseTo(1.2, 2)
+    for (let i = 0; i < 59; i++) run.advance(delta)
+    expect(speed()).toBeCloseTo(1.4, 2)
+    expect(speed()).toBeCloseTo(1.4, 2)
+
+    run.holdDirection('left', -1)
+    expect(speed()).toBeCloseTo(-1, 2)
+    run.releaseDirection('left')
+    expect(speed()).toBeCloseTo(1, 2)
+    run.releaseDirection('right')
+    expect(speed()).toBe(0)
+    run.holdDirection('right', 1)
+    for (let i = 0; i < 70; i++) run.advance(delta)
+    run.releaseDirection('right')
+    run.holdDirection('right', 1)
+    expect(speed()).toBeCloseTo(1, 2)
+
+    run.setMode('auto')
+    expect(speed()).toBeCloseTo(1, 2)
+  })
+
+  it('uses screen directions in the cave and lets the shaft lift carry the player back up', () => {
+    const cave = sleepingIsland.adventures[1]
+    const route = { ...sleepingIsland, path: cave.path, adventures: [] }
+    const run = new CloudPawsRun(route, undefined, 'manual')
+    run.holdDirection('left', -1)
+    for (let i = 0; i < 10; i++) run.advance(1 / 20)
+    expect(run.position).toBeGreaterThan(0)
+    expect(run.facing).toBe(-1)
+    run.holdDirection('right', 1)
+    const before = run.position
+    run.advance(1 / 20)
+    expect(run.position).toBeLessThan(before)
+    expect(run.facing).toBe(1)
+
+    const [shaft] = cave.path.motions!
+    run.position = shaft.end + 0.01
+    run.altitude = elevationAt(shaft.to, run.position)
+    run.footing = shaft.to
+    run.advance(1 / 20)
+    expect(run.travel?.kind).toBe('geyser')
+    run.releaseDirections()
+    for (let i = 0; i < 60; i++) run.advance(1 / 20)
+    expect(run.phase).toBe('running')
+    expect(run.position).toBe(shaft.at)
+    expect(run.footing).toBe(shaft.from)
+    run.holdDirection('left', -1)
+    run.advance(1 / 20)
+    expect(run.travel?.kind).toBe('drop')
+  })
+
   it('starts the celebration after landing if the player jumps into the finish', () => {
     const platform = track('finish', 'ground', [
       [0, 0],

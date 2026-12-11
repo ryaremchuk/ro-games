@@ -1,5 +1,5 @@
 import type { StageArt } from './art'
-import { clamp, contains, elevationAt, mix, smooth } from './course'
+import { clamp, contains, elevationAt, mix, reverseMotion, smooth } from './course'
 import type { RoutePath, Track, TrackConnector } from './course'
 import { stageDrawing } from './drawing'
 import type { Point } from './drawing'
@@ -41,6 +41,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   let landedAt = -1
   let landingX = 0
   let landingY = 0
+  let frameAge = run.age
+  let cameraPath = run.path
+  let cameraX = run.position
+  let manualView = run.mode === 'manual' ? 1 : 0
 
   let view: View
   const xAt = (at: number) =>
@@ -360,7 +364,9 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       const y = yAt(elevationAt(crystalGround, crystals))
       sprite('crystal', xAt(crystals), y, size * 1.8, size * 1.36)
     }
-    for (const motion of path.motions ?? []) {
+    const motions = path.motions ?? []
+    const entrances = run.mode === 'manual' ? motions.concat(motions.map(reverseMotion)) : motions
+    for (const motion of entrances) {
       if (!visible(motion.at)) continue
       const x = xAt(motion.at)
       const y = yAt(elevationAt(motion.from, motion.at))
@@ -392,7 +398,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       }
     }
     for (const spring of path.spring ?? []) {
-      if (!visible(spring.at)) continue
+      if (!visible(spring.at) || (spring.backwards && run.mode === 'auto')) continue
       const x = xAt(spring.at)
       const y = yAt(elevationAt(spring.track, spring.at))
       const compression = reduced ? 0 : clamp(1 - Math.abs(view.position - spring.at) * 7)
@@ -406,7 +412,12 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       )
       spark(x, y - size * 1.68, size * 0.2, 0.83)
     }
-    if (path.outfit && visible(path.outfit.at) && view.position < path.outfit.at) {
+    if (
+      path.outfit &&
+      visible(path.outfit.at) &&
+      view.position < path.outfit.at &&
+      (path !== run.path || run.outfit !== path.outfit.wear)
+    ) {
       const x = xAt(path.outfit.at)
       const ground = trackAt(path.outfit.at)
       if (ground) {
@@ -524,7 +535,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     }
   }
 
-  function hero(x: number, y: number, direction = run.path.direction, travelAngle?: number) {
+  function hero(x: number, y: number, direction = run.facing, travelAngle?: number) {
     const footing = run.phase === 'oops' ? null : run.footing
     const running = run.phase === 'running'
     const flying = run.travel?.kind === 'wind' || run.travel?.kind === 'magnet'
@@ -557,10 +568,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       x,
       feet: y,
       height: heroHeight,
-      distance: run.position,
+      distance: run.strideDistance,
       pixelsPerUnit: metres,
       time: run.age,
-      running,
+      running: running && run.moving,
       greeting: run.phase === 'finish',
       airborne: !footing,
       flying,
@@ -572,7 +583,8 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
       landing: clamp(1 - (run.age - landedAt) / 0.16),
       floorAt: footing
-        ? (offset) => yAt(elevationAt(footing, run.position + (offset * direction) / metres))
+        ? (offset) =>
+            yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
         : undefined,
     })
 
@@ -648,7 +660,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   }
 
   function progress() {
-    const span = Math.min(width * 0.34, 231)
+    const span = Math.min(width * (width < 420 ? 0.18 : 0.34), 231)
     const left = (width - span) / 2
     const y = safeTop + (height < 430 ? 27 : 37)
     const r = Math.max(4, size * 0.081)
@@ -731,7 +743,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const slide = smooth((t - start) / (0.97 - start))
     const separation = height * 1.38 * (down ? 1 : -1)
     const axis = smooth((t - 0.12) / 0.76)
-    const anchor = mix(anchorFor(from.path), anchorFor(to.path), axis)
+    const anchor = mix(mix(anchorFor(from.path), anchorFor(to.path), axis), 0.5, manualView)
     const outgoingPipe = lowering
       ? from.path.connectors?.find((tile) => tile.kind === 'pipe')
       : null
@@ -806,17 +818,26 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
 
   function paint() {
     const ride = run.crossing
+    const delta = run.age - frameAge
+    frameAge = run.age
+    const manualTarget = run.mode === 'manual' ? 1 : 0
+    manualView = reduced ? manualTarget : mix(manualView, manualTarget, 1 - Math.exp(-delta * 7))
+    if (cameraPath !== run.path || ride || run.phase === 'oops' || reduced) {
+      cameraPath = run.path
+      cameraX = run.position
+    } else {
+      const follow = mix(cameraX, run.position, 1 - Math.exp(-delta * 9))
+      cameraX = mix(run.position, follow, manualView)
+    }
     if (ride) {
       drawCrossing(ride)
     } else {
+      const anchor = mix(anchorFor(run.path), 0.5, manualView)
       view = {
         path: run.path,
-        position: run.position,
+        position: cameraX,
         camera: run.cameraY,
-        anchor:
-          run.phase === 'finish'
-            ? mix(anchorFor(run.path), 0.27, smooth(run.phaseAge / 0.9))
-            : anchorFor(run.path),
+        anchor: run.phase === 'finish' ? mix(anchor, 0.27, smooth(run.phaseAge / 0.9)) : anchor,
         shift: 0,
       }
       drawSkyLayers()

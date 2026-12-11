@@ -190,7 +190,10 @@ const path: RoutePath = {
     { at: 20, backdrop: 'grove', turf: 'honey', line: 'Грибовий гай' },
     { at: 40, backdrop: 'moon', turf: 'blue', line: 'Місячні скелі' },
   ],
-  spring: [{ at: 31.84, track: ground[3], power: 1.47 }],
+  spring: [
+    { at: 31.84, track: ground[3], power: 1.47 },
+    { at: 33.42, track: ground[4], power: 1.47, backwards: true },
+  ],
   brambles,
   gifts,
   secrets,

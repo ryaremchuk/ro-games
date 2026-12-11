@@ -1,4 +1,4 @@
-import { clamp, contains, elevationAt, mix, smooth } from './course'
+import { clamp, contains, elevationAt, mix, reverseMotion, smooth } from './course'
 import type {
   Adventure,
   Course,
@@ -12,8 +12,11 @@ import type {
 import type { AvatarForm } from './avatar'
 
 export type Phase = 'ready' | 'running' | 'choice' | 'travel' | 'oops' | 'restart' | 'finish'
+export type ControlMode = 'auto' | 'manual'
+export type HorizontalDirection = -1 | 1
 export type RunSignal =
   | 'start'
+  | 'mode'
   | 'jump'
   | 'pickup'
   | 'checkpoint'
@@ -58,6 +61,12 @@ const tapJumpSpeed = 1.2
 const tapJumpAirtime = 1.4 / tapJumpSpeed
 const tapJumpHeight = 0.8
 const tapJumpDistance = 1.1
+const manualRunSeconds = 1
+const manualRunBoost = 0.4
+const controlHint: Record<ControlMode, string> = {
+  auto: 'Хмаролап біжить сам. Торкнися поля, щоб стрибнути.',
+  manual: 'Тримай стрілку, щоб бігти. Окрема кнопка — для стрибка.',
+}
 
 export const GIFT_FLIGHT_SECONDS = 0.54
 
@@ -77,9 +86,13 @@ export class CloudPawsRun {
   private readonly notify: (event: RunEvent) => void
   path: RoutePath
   phase: Phase = 'ready'
+  mode: ControlMode
   phaseAge = 0
   age = 0
   position = 0
+  facing: HorizontalDirection
+  moving = false
+  strideDistance = 0
   altitude = 0
   cameraY = 0
   footing: Track | null = null
@@ -97,6 +110,9 @@ export class CloudPawsRun {
   readonly adventuresFinished = new Set<Adventure['kind']>()
   private adventure: Adventure | null = null
   private readonly decided = new Set<Adventure>()
+  private readonly heldDirections = new Map<string, HorizontalDirection>()
+  private inputDirection: HorizontalDirection | 0 = 0
+  private directionAge = 0
   private saved: Location
   private velocity = 0
   private tapJumpActive = false
@@ -105,10 +121,16 @@ export class CloudPawsRun {
   private lastGround = 0
   private impact: { at: number; y: number; camera: number; duration: number } | null = null
 
-  constructor(course: Course, notify: (event: RunEvent) => void = () => {}) {
+  constructor(
+    course: Course,
+    notify: (event: RunEvent) => void = () => {},
+    mode: ControlMode = 'auto',
+  ) {
     this.course = course
     this.path = course.path
     this.notify = notify
+    this.mode = mode
+    this.facing = this.path.direction
     this.footing = this.trackAt(0)
     this.altitude = this.groundAt(this.path, 0)
     this.lastGround = this.altitude
@@ -154,10 +176,52 @@ export class CloudPawsRun {
     return path.id + '/' + index
   }
 
+  setMode(mode: ControlMode): void {
+    if (mode === this.mode) return
+    this.mode = mode
+    this.releaseDirections()
+    this.inputBuffer = 0
+    this.notify({ signal: 'mode', announcement: controlHint[mode] })
+  }
+
+  holdDirection(source: string, direction: HorizontalDirection): void {
+    if (this.mode !== 'manual' || this.heldDirections.has(source)) return
+    if (this.phase === 'ready') this.enter('running', 'start', controlHint.manual)
+    if (this.phase !== 'running') return
+    this.heldDirections.set(source, direction)
+    this.updateInputDirection()
+  }
+
+  releaseDirection(source: string): void {
+    if (this.heldDirections.delete(source)) this.updateInputDirection()
+  }
+
+  releaseDirections(): void {
+    this.heldDirections.clear()
+    this.updateInputDirection()
+  }
+
+  private updateInputDirection(): void {
+    let direction: HorizontalDirection | 0 = 0
+    for (const held of this.heldDirections.values()) direction = held
+    if (direction === this.inputDirection) return
+    this.inputDirection = direction
+    this.directionAge = 0
+  }
+
+  private movementRate(delta: number): number {
+    if (this.mode === 'auto') return 1
+    if (!this.inputDirection) return 0
+    this.directionAge = Math.min(manualRunSeconds, this.directionAge + delta)
+    const boost = manualRunBoost * smooth(this.directionAge / manualRunSeconds)
+    return this.inputDirection * this.path.direction * (1 + boost)
+  }
+
   tap(): void {
-    if (this.phase === 'ready' || this.phase === 'restart') {
-      this.enter('running', 'start', 'Торкнися поля, щоб стрибнути.')
-      return
+    const restarting = this.phase === 'restart'
+    if (this.phase === 'ready' || restarting) {
+      this.enter('running', 'start', controlHint[this.mode])
+      if (this.mode === 'auto' || restarting) return
     }
     if (this.phase !== 'running') return
     if (this.position >= this.path.length) return
@@ -193,6 +257,7 @@ export class CloudPawsRun {
 
   advance(seconds: number): void {
     const delta = Math.min(seconds, 0.064)
+    this.moving = false
     this.age += delta
     this.phaseAge += delta
     this.pickupGlow = Math.max(0, this.pickupGlow - delta)
@@ -239,6 +304,7 @@ export class CloudPawsRun {
   }
 
   private enter(phase: Phase, signal: RunSignal, announcement: string): void {
+    if (phase !== 'running' && phase !== 'travel') this.releaseDirections()
     this.phase = phase
     this.phaseAge = 0
     this.notify({ signal, announcement })
@@ -255,6 +321,7 @@ export class CloudPawsRun {
   }
 
   private settle(where: Location): void {
+    if (where.path !== this.path || this.phase === 'oops') this.facing = where.path.direction
     this.path = where.path
     this.position = where.at
     this.outfit = where.outfit
@@ -263,6 +330,7 @@ export class CloudPawsRun {
     this.footing = this.trackAt(this.position)
     this.velocity = 0
     this.tapJumpActive = false
+    this.directionAge = 0
     this.coyote = 0
     this.inputBuffer = 0
   }
@@ -386,9 +454,10 @@ export class CloudPawsRun {
 
   private move(delta: number): void {
     const before = this.position
+    const step = this.movementRate(delta)
     const zone = this.path.zones[this.zoneIndex(before)]
     const fork =
-      this.path === this.course.path
+      step > 0 && this.path === this.course.path
         ? this.course.adventures.find(
             (adventure) => adventure.at >= before && !this.decided.has(adventure),
           )
@@ -396,10 +465,16 @@ export class CloudPawsRun {
     const approach = fork ? mix(0.34, 1, smooth((fork.at - before) / 0.61)) : 1
     const airSpeed = this.tapJumpActive ? tapJumpSpeed * tapJumpDistance : 1
     const speed = (zone.speed ?? 1) * airSpeed
-    const position = Math.min(this.path.length, before + delta * speed * approach)
-    if (fork && position >= fork.at) {
-      this.position = fork.at
-      this.followTerrain(delta)
+    const next = Math.max(0, Math.min(this.path.length, before + delta * speed * approach * step))
+    const position = fork ? Math.min(fork.at, next) : next
+    this.position = position
+    if (position !== before) {
+      this.moving = true
+      this.strideDistance += Math.abs(position - before)
+      this.facing = this.path.direction === (position > before ? 1 : -1) ? 1 : -1
+    }
+    this.followTerrain(delta)
+    if (fork && position === fork.at) {
       this.choice = fork
       this.enter(
         'choice',
@@ -408,13 +483,17 @@ export class CloudPawsRun {
       )
       return
     }
-    this.position = position
-    this.followTerrain(delta)
     const crossed = (at: number) => before < at && at <= position
-    const motion = this.path.motions?.find(
-      (item) =>
-        crossed(item.at) && Math.abs(this.altitude - elevationAt(item.from, item.at)) < 0.34,
+    const backwards = position < before
+    const crossedBack = (at: number) => position < at && at <= before
+    const authoredMotion = this.path.motions?.find((item) =>
+      backwards
+        ? crossedBack(item.end) && Math.abs(this.altitude - elevationAt(item.to, item.end)) < 0.34
+        : before <= item.at &&
+          item.at < position &&
+          Math.abs(this.altitude - elevationAt(item.from, item.at)) < 0.34,
     )
+    const motion = authoredMotion && (backwards ? reverseMotion(authoredMotion) : authoredMotion)
     if (motion) {
       this.startJourney(
         motion.kind,
@@ -426,7 +505,8 @@ export class CloudPawsRun {
     }
     const spring = this.path.spring?.find(
       (item) =>
-        crossed(item.at) && Math.abs(this.altitude - elevationAt(item.track, item.at)) < 0.13,
+        (item.backwards ? crossedBack(item.at) : crossed(item.at)) &&
+        Math.abs(this.altitude - elevationAt(item.track, item.at)) < 0.13,
     )
     if (spring) {
       this.jump(spring.power)
@@ -455,7 +535,7 @@ export class CloudPawsRun {
       return
     }
     const outfit = this.path.outfit
-    if (outfit && crossed(outfit.at)) {
+    if (outfit && crossed(outfit.at) && this.outfit !== outfit.wear) {
       this.outfit = outfit.wear
       this.notify({ signal: 'outfit', announcement: outfit.message })
     }

@@ -56,6 +56,12 @@ export default class CloudPawsScene extends Phaser.Scene {
     this.input.on('pointerdown', this.handlePointer)
     this.input.keyboard?.on('keydown-SPACE', this.handleKey)
     this.input.keyboard?.on('keydown-UP', this.handleKey)
+    this.input.keyboard?.on('keydown-LEFT', this.handleDirectionDown)
+    this.input.keyboard?.on('keydown-RIGHT', this.handleDirectionDown)
+    this.input.keyboard?.on('keyup-LEFT', this.handleDirectionUp)
+    this.input.keyboard?.on('keyup-RIGHT', this.handleDirectionUp)
+    window.addEventListener('blur', this.clearDirections)
+    document.addEventListener('visibilitychange', this.clearDirections)
     const stopInspect = this.installInspection()
     const teardown = () => {
       if (!this.paint) return
@@ -65,6 +71,13 @@ export default class CloudPawsScene extends Phaser.Scene {
       this.input.off('pointerdown', this.handlePointer)
       this.input.keyboard?.off('keydown-SPACE', this.handleKey)
       this.input.keyboard?.off('keydown-UP', this.handleKey)
+      this.input.keyboard?.off('keydown-LEFT', this.handleDirectionDown)
+      this.input.keyboard?.off('keydown-RIGHT', this.handleDirectionDown)
+      this.input.keyboard?.off('keyup-LEFT', this.handleDirectionUp)
+      this.input.keyboard?.off('keyup-RIGHT', this.handleDirectionUp)
+      window.removeEventListener('blur', this.clearDirections)
+      document.removeEventListener('visibilitychange', this.clearDirections)
+      this.clearDirections()
       this.textures.remove(texture.key)
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, teardown)
@@ -79,6 +92,8 @@ export default class CloudPawsScene extends Phaser.Scene {
       phase: this.run.phase,
       position: this.run.position,
       direction: this.run.path.direction,
+      facing: this.run.facing,
+      mode: this.run.mode,
       path: this.run.path.id,
       altitude: this.run.altitude,
       progress: this.run.travelProgress,
@@ -97,13 +112,26 @@ export default class CloudPawsScene extends Phaser.Scene {
   }
 
   private handlePointer = (pointer: Phaser.Input.Pointer) => {
-    if (pointer.button === 0) this.run.tap()
+    if (pointer.button === 0 && this.run.mode === 'auto') this.run.tap()
   }
 
   private handleKey = (event: KeyboardEvent) => {
-    if (event.repeat || event.target instanceof HTMLButtonElement) return
+    if (event.repeat || event.defaultPrevented) return
+    if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
     event.preventDefault()
     if (this.run.phase === 'finish') this.run.give()
     else this.run.tap()
   }
+
+  private handleDirectionDown = (event: KeyboardEvent) => {
+    if (this.run.mode !== 'manual' || event.defaultPrevented || event.repeat) return
+    event.preventDefault()
+    this.run.holdDirection('keyboard:' + event.code, event.key === 'ArrowLeft' ? -1 : 1)
+  }
+
+  private handleDirectionUp = (event: KeyboardEvent) => {
+    this.run.releaseDirection('keyboard:' + event.code)
+  }
+
+  private clearDirections = () => this.run.releaseDirections()
 }

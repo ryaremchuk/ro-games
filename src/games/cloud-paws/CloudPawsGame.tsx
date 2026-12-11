@@ -9,12 +9,13 @@ import { playTone } from '../../shared/audio'
 import PhaserGame from '../../shared/PhaserGame'
 import { viewportSize } from '../../shared/viewport'
 import CloudPawsScene from './CloudPawsScene'
+import ManualControls from './ManualControls'
 import { artUrls } from './art'
 import type { Course } from './course'
 import { canPlay, completedLevels, levels, recordCompletion, subscribeLevels } from './levels'
 import type { Level } from './levels'
 import { CloudPawsRun } from './run'
-import type { RunEvent, RunSignal } from './run'
+import type { ControlMode, RunEvent, RunSignal } from './run'
 import './CloudPawsGame.css'
 
 const sounds: Partial<Record<RunSignal, [number, number]>> = {
@@ -34,19 +35,27 @@ const initialAnnouncement = 'Торкнися поля, щоб побігти й
 
 function Stage({
   course,
+  mode,
+  onMode,
   onComplete,
   onBack,
   onReplay,
 }: {
   course: Course
+  mode: ControlMode
+  onMode: (mode: ControlMode) => void
   onComplete: () => void
   onBack: () => void
   onReplay: () => void
 }) {
   const [ready, setReady] = useState(false)
-  const [announcement, setAnnouncement] = useState(initialAnnouncement)
+  const [announcement, setAnnouncement] = useState(
+    mode === 'manual'
+      ? 'Тримай стрілку, щоб бігти. Окрема кнопка — для стрибка.'
+      : initialAnnouncement,
+  )
   const [view, setView] = useState({ phase: 'ready', count: 0, giving: false })
-  const [run] = useState(() => new CloudPawsRun(course, receive))
+  const [run] = useState(() => new CloudPawsRun(course, receive, mode))
   const [config] = useState<Omit<Phaser.Types.Core.GameConfig, 'parent'>>(() => {
     const size = viewportSize()
     class StageScene extends CloudPawsScene {
@@ -74,7 +83,12 @@ function Stage({
   }
 
   const finished = view.phase === 'finish'
-  const waiting = view.phase === 'ready' || view.phase === 'restart'
+  const manual = mode === 'manual'
+  const travelling = view.phase === 'travel'
+  const waiting = view.phase === 'restart' || (!manual && view.phase === 'ready')
+  const canChangeMode =
+    view.phase === 'ready' || view.phase === 'running' || view.phase === 'restart'
+  const showControls = manual && (view.phase === 'ready' || view.phase === 'running' || travelling)
   return (
     <div className="cloud-paws-stage">
       <PhaserGame config={config} />
@@ -92,6 +106,28 @@ function Stage({
           <i />
         </span>
       </button>
+      {ready && canChangeMode && (
+        <button
+          className="cloud-paws-mode felt-button"
+          type="button"
+          aria-label="Ручне керування"
+          aria-pressed={manual}
+          title={manual ? 'Увімкнути автобіг' : 'Увімкнути ручне керування'}
+          onClick={() => {
+            const next = manual ? 'auto' : 'manual'
+            run.setMode(next)
+            onMode(next)
+          }}
+        >
+          <span
+            className={manual ? 'cloud-paws-mode-steering' : 'cloud-paws-mode-auto'}
+            aria-hidden
+          >
+            <i />
+            <i />
+          </span>
+        </button>
+      )}
       {ready && (
         <div
           className="cloud-paws-bag felt-level"
@@ -125,6 +161,7 @@ function Stage({
           </button>
         </div>
       )}
+      {ready && showControls && <ManualControls run={run} travelling={travelling} />}
       {ready && (waiting || finished) && (
         <div className="cloud-paws-actions">
           {waiting && (
@@ -174,12 +211,15 @@ export default function CloudPawsGame() {
   const completed = useSyncExternalStore(subscribeLevels, completedLevels)
   const [level, setLevel] = useState<(Level & { course: Course }) | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [mode, setMode] = useState<ControlMode>('auto')
 
   if (level) {
     return (
       <Stage
         key={attempt}
         course={level.course}
+        mode={mode}
+        onMode={setMode}
         onComplete={() => recordCompletion(level)}
         onBack={() => setLevel(null)}
         onReplay={() => setAttempt((current) => current + 1)}

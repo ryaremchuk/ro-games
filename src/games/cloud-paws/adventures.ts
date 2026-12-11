@@ -267,7 +267,10 @@ export const cavePath: RoutePath = {
       kind: 'geyser',
     },
   ],
-  spring: [{ at: 31.18, track: tunnels[3], power: 1.82 }],
+  spring: [
+    { at: 31.18, track: tunnels[3], power: 1.82 },
+    { at: 33.03, track: tunnels[4], power: 1.82, backwards: true },
+  ],
   outfit: { at: 16.67, wear: 'miner', message: 'Шолом із ліхтариком освітлює шахту.' },
   gifts: [
     { at: 2.29, elevation: -0.723, kind: 'cookie' },
