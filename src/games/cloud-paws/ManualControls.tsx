@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { PointerEvent } from 'react'
 import type { CloudPawsRun, HorizontalDirection } from './run'
 
+type ManualControl = HorizontalDirection | 'jump'
+
 export default function ManualControls({
   run,
   travelling,
@@ -9,18 +11,37 @@ export default function ManualControls({
   run: CloudPawsRun
   travelling: boolean
 }) {
-  const [directionPointers, setDirectionPointers] = useState(
-    () => new Map<number, HorizontalDirection>(),
-  )
+  const [heldPointers, setHeldPointers] = useState(() => new Map<number, ManualControl>())
 
-  function releaseDirectionPointer({ pointerId }: PointerEvent<HTMLButtonElement>) {
-    run.releaseDirection('pointer:' + pointerId)
-    setDirectionPointers((held) => {
-      if (!held.has(pointerId)) return held
-      const next = new Map(held)
-      next.delete(pointerId)
-      return next
-    })
+  function pointerHandlers(control: ManualControl) {
+    const source = control === 'jump' ? 'jump-button:pointer:' : 'pointer:'
+
+    function release({ pointerId }: PointerEvent<HTMLButtonElement>) {
+      if (control === 'jump') run.releaseJump(source + pointerId)
+      else run.releaseDirection(source + pointerId)
+      setHeldPointers((held) => {
+        if (!held.has(pointerId)) return held
+        const next = new Map(held)
+        next.delete(pointerId)
+        return next
+      })
+    }
+
+    return {
+      'data-held': [...heldPointers.values()].includes(control) || undefined,
+      onPointerDown(event: PointerEvent<HTMLButtonElement>) {
+        if (event.button !== 0 || travelling) return
+        event.preventDefault()
+        const { pointerId } = event
+        event.currentTarget.setPointerCapture(pointerId)
+        if (control === 'jump') run.pressJump(source + pointerId)
+        else run.holdDirection(source + pointerId, control)
+        setHeldPointers((held) => new Map(held).set(pointerId, control))
+      },
+      onPointerUp: release,
+      onPointerCancel: release,
+      onLostPointerCapture: release,
+    }
   }
 
   function directionButton(direction: HorizontalDirection) {
@@ -31,18 +52,7 @@ export default function ManualControls({
         type="button"
         aria-label={direction === -1 ? 'Йти ліворуч' : 'Йти праворуч'}
         aria-disabled={travelling}
-        data-held={[...directionPointers.values()].includes(direction) || undefined}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || travelling) return
-          event.preventDefault()
-          const { pointerId } = event
-          event.currentTarget.setPointerCapture(pointerId)
-          run.holdDirection('pointer:' + pointerId, direction)
-          setDirectionPointers((held) => new Map(held).set(pointerId, direction))
-        }}
-        onPointerUp={releaseDirectionPointer}
-        onPointerCancel={releaseDirectionPointer}
-        onLostPointerCapture={releaseDirectionPointer}
+        {...pointerHandlers(direction)}
         onKeyDown={(event) => {
           if (event.key !== ' ' && event.key !== 'Enter') return
           event.preventDefault()
@@ -72,15 +82,7 @@ export default function ManualControls({
         type="button"
         aria-label="Стрибнути"
         aria-disabled={travelling}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || travelling) return
-          event.preventDefault()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          run.pressJump('jump-button:pointer:' + event.pointerId)
-        }}
-        onPointerUp={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
-        onPointerCancel={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
-        onLostPointerCapture={(event) => run.releaseJump('jump-button:pointer:' + event.pointerId)}
+        {...pointerHandlers('jump')}
         onKeyDown={(event) => {
           if (event.key !== ' ' && event.key !== 'Enter') return
           event.preventDefault()
