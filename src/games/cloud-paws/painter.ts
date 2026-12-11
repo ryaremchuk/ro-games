@@ -22,6 +22,7 @@ interface View {
 const anchorFor = (path: RoutePath) => (path.direction === 1 ? 0.22 : 0.78)
 const trackThickness = (piece: Track) =>
   piece.material === 'earth' ? 1.54 : piece.material === 'rock' ? 1.04 : 0.72
+const flagPoleFoot: Point = [0.13, 0.99]
 
 export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, art: StageArt) {
   const course = run.course
@@ -498,17 +499,18 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       const y = yAt(elevationAt(track, at))
       const x = xAt(at)
       const lit = view.path === run.path && run.checkpoint >= at
+      contactShadow(x, y + size * 0.08, size * 0.23)
       sprite(
         'flag',
         x,
-        y + size * 0.03,
+        y + size * 0.08,
         size * 1.32,
         size * 1.97,
-        1,
+        flagPoleFoot,
         reduced ? 0 : Math.sin(run.age * 3.1) * 0.035,
         lit ? 1 : 0.75,
       )
-      if (lit) spark(x + size * 0.49, y - size * 1.68, size * 0.27)
+      if (lit) spark(x + size * 0.91, y - size * 1.37, size * 0.27)
     }
     view.path.gifts.forEach((gift, index) => {
       if (run.collected.has(run.giftKey(index, view.path)) || !visible(gift.at)) return
@@ -542,6 +544,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   }
 
   function dressTerrain(min: number, max: number) {
+    const checkpoints = view.path.checkpoints.slice(1)
     for (let at = Math.max(0, Math.ceil(min)); at < max && at < view.path.length - 1; at++) {
       const point = at + 0.16 + (at % 3) * 0.14
       const piece = trackAt(point)
@@ -549,6 +552,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         !piece ||
         view.path.brambles.some(([a, b]) => point > a - 0.29 && point < b + 0.31) ||
         view.path.gifts.some((gift) => Math.abs(gift.at - point) < 0.27) ||
+        checkpoints.some((checkpoint) => {
+          // The cloth hangs to the right of the pole, even on paths travelled to the left.
+          const offset = (point - checkpoint) * view.path.direction
+          return offset > -0.2 && offset < 0.58
+        }) ||
         view.path.connectors?.some((tile) => Math.abs(tile.at - point) < 0.43)
       )
         continue

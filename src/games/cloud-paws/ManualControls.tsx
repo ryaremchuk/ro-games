@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import type { PointerEvent } from 'react'
 import type { CloudPawsRun, HorizontalDirection } from './run'
 
 export default function ManualControls({
@@ -7,6 +9,20 @@ export default function ManualControls({
   run: CloudPawsRun
   travelling: boolean
 }) {
+  const [directionPointers, setDirectionPointers] = useState(
+    () => new Map<number, HorizontalDirection>(),
+  )
+
+  function releaseDirectionPointer({ pointerId }: PointerEvent<HTMLButtonElement>) {
+    run.releaseDirection('pointer:' + pointerId)
+    setDirectionPointers((held) => {
+      if (!held.has(pointerId)) return held
+      const next = new Map(held)
+      next.delete(pointerId)
+      return next
+    })
+  }
+
   function directionButton(direction: HorizontalDirection) {
     const keySource = 'button:' + direction
     return (
@@ -15,15 +31,18 @@ export default function ManualControls({
         type="button"
         aria-label={direction === -1 ? 'Йти ліворуч' : 'Йти праворуч'}
         aria-disabled={travelling}
+        data-held={[...directionPointers.values()].includes(direction) || undefined}
         onPointerDown={(event) => {
           if (event.button !== 0 || travelling) return
           event.preventDefault()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          run.holdDirection('pointer:' + event.pointerId, direction)
+          const { pointerId } = event
+          event.currentTarget.setPointerCapture(pointerId)
+          run.holdDirection('pointer:' + pointerId, direction)
+          setDirectionPointers((held) => new Map(held).set(pointerId, direction))
         }}
-        onPointerUp={(event) => run.releaseDirection('pointer:' + event.pointerId)}
-        onPointerCancel={(event) => run.releaseDirection('pointer:' + event.pointerId)}
-        onLostPointerCapture={(event) => run.releaseDirection('pointer:' + event.pointerId)}
+        onPointerUp={releaseDirectionPointer}
+        onPointerCancel={releaseDirectionPointer}
+        onLostPointerCapture={releaseDirectionPointer}
         onKeyDown={(event) => {
           if (event.key !== ' ' && event.key !== 'Enter') return
           event.preventDefault()

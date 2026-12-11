@@ -3,14 +3,14 @@ import type { ArtKey, StageArt } from './art'
 export type Point = readonly [x: number, y: number]
 
 export function stageDrawing(ctx: CanvasRenderingContext2D, art: StageArt) {
-  /** A fitted, trimmed sprite. The default pivot is the centre of the feet. */
+  /** A fitted sprite with a normalized pivot, centred horizontally when given only a height fraction. */
   function sprite(
     image: ArtKey,
     x: number,
     y: number,
     width: number,
     height: number,
-    pivot = 1,
+    pivot: Point | number = 1,
     angle = 0,
     opacity = 1,
   ) {
@@ -19,11 +19,13 @@ export function stageDrawing(ctx: CanvasRenderingContext2D, art: StageArt) {
     const scale = Math.min(width / texture.naturalWidth, height / texture.naturalHeight)
     const w = texture.naturalWidth * scale
     const h = texture.naturalHeight * scale
+    const originX = typeof pivot === 'number' ? 0.5 : pivot[0]
+    const originY = typeof pivot === 'number' ? pivot : pivot[1]
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(angle)
     ctx.globalAlpha *= opacity
-    ctx.drawImage(texture, -w / 2, -h * pivot, w, h)
+    ctx.drawImage(texture, -w * originX, -h * originY, w, h)
     ctx.restore()
   }
 

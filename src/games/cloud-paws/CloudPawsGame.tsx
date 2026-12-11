@@ -85,10 +85,10 @@ function Stage({
   const finished = view.phase === 'finish'
   const manual = mode === 'manual'
   const travelling = view.phase === 'travel'
-  const waiting = view.phase === 'restart' || (!manual && view.phase === 'ready')
-  const canChangeMode =
-    view.phase === 'ready' || view.phase === 'running' || view.phase === 'restart'
-  const showControls = manual && (view.phase === 'ready' || view.phase === 'running' || travelling)
+  const atStartOrFlag = view.phase === 'ready' || view.phase === 'restart'
+  const waiting = !manual && atStartOrFlag
+  const canChangeMode = atStartOrFlag || view.phase === 'running'
+  const showControls = manual && (atStartOrFlag || view.phase === 'running' || travelling)
   return (
     <div className="cloud-paws-stage">
       <PhaserGame config={config} />

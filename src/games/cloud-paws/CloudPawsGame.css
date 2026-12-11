@@ -265,6 +265,21 @@
   opacity: 0.55;
 }
 
+.cloud-paws-direction-controls .cloud-paws-move {
+  opacity: 0.58;
+  transition:
+    opacity 100ms ease-out,
+    transform 100ms ease-out;
+}
+
+.cloud-paws-direction-controls .cloud-paws-move:is([data-held], :focus-visible) {
+  opacity: 0.94;
+}
+
+.cloud-paws-direction-controls .cloud-paws-move[aria-disabled='true'] {
+  opacity: 0.38;
+}
+
 .cloud-paws-left-icon,
 .cloud-paws-right-icon {
   width: 24%;
@@ -453,6 +468,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .cloud-paws-direction-controls .cloud-paws-move,
   .cloud-paws-cloud,
   .cloud-paws-tile,
   .cloud-paws-give {

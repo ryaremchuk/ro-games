@@ -351,6 +351,37 @@ describe('Cloud Paws', () => {
     expect(run.travel?.kind).toBe('drop')
   })
 
+  it.each(['direction', 'jump'])(
+    'uses the first manual %s input directly at a checkpoint',
+    (input) => {
+      const floor = track('checkpoint', 'ground', [
+        [0, 0],
+        [1.5, 0],
+      ])
+      const path = {
+        ...sleepingIsland.path,
+        length: 4,
+        surface: [floor],
+        tracks: [floor],
+        checkpoints: [0, 0.8],
+      }
+      const run = new CloudPawsRun({ ...sleepingIsland, path, adventures: [] }, undefined, 'manual')
+      run.holdDirection('right', 1)
+      reach(run, path.length)
+      expect(run.phase).toBe('oops')
+      for (let i = 0; i < 180 && run.phase === 'oops'; i++) run.advance(1 / 60)
+      expect(run.phase).toBe('restart')
+      expect(run.position).toBe(0.8)
+
+      if (input === 'direction') run.holdDirection('right', 1)
+      else run.pressJump('jump')
+      run.advance(1 / 60)
+      expect(run.phase).toBe('running')
+      if (input === 'direction') expect(run.position).toBeGreaterThan(0.8)
+      else expect(run.altitude).toBeGreaterThan(0)
+    },
+  )
+
   it('starts the celebration after landing if the player jumps into the finish', () => {
     const platform = track('finish', 'ground', [
       [0, 0],
@@ -454,6 +485,9 @@ describe('Cloud Paws', () => {
     expect(run.phase).toBe('restart')
     expect(run.position).toBe(20)
     expect(run.bag).toEqual(bag)
+    run.advance(1 / 20)
+    expect(run.phase).toBe('restart')
+    expect(run.position).toBe(20)
     run.tap()
     reach(run, 23)
     expect(run.bag).toEqual(bag)

@@ -194,7 +194,8 @@ export class CloudPawsRun {
 
   holdDirection(source: string, direction: HorizontalDirection): void {
     if (this.mode !== 'manual' || this.heldDirections.has(source)) return
-    if (this.phase === 'ready') this.enter('running', 'start', controlHint.manual)
+    if (this.phase === 'ready' || this.phase === 'restart')
+      this.enter('running', 'start', controlHint.manual)
     if (this.phase !== 'running') return
     this.heldDirections.set(source, direction)
     this.updateInputDirection()
@@ -229,10 +230,9 @@ export class CloudPawsRun {
 
   pressJump(source: string): void {
     if (this.jumpInput !== null) return
-    const restarting = this.phase === 'restart'
-    if (this.phase === 'ready' || restarting) {
+    if (this.phase === 'ready' || this.phase === 'restart') {
       this.enter('running', 'start', controlHint[this.mode])
-      if (this.mode === 'auto' || restarting) return
+      if (this.mode === 'auto') return
     }
     if (this.phase !== 'running') return
     if (this.position >= this.path.length) return
@@ -359,7 +359,13 @@ export class CloudPawsRun {
       this.settle(this.saved)
       this.cameraY = destinationCamera
       this.impact = null
-      this.enter('restart', 'restart', 'Хмаролап біля прапорця. Торкнися, щоб продовжити.')
+      this.enter(
+        'restart',
+        'restart',
+        this.mode === 'manual'
+          ? 'Хмаролап біля прапорця. Можна рушати далі!'
+          : 'Хмаролап біля прапорця. Торкнися, щоб продовжити.',
+      )
       return
     }
     const blend = smooth(t)
