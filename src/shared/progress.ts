@@ -155,10 +155,11 @@ export function saveData(gameId: string, data: Record<string, number>): void {
   store(gameId, progress)
 }
 
-/** Add reward stars (default 1); returns the new total. */
-export function addStars(gameId: string, count = 1): number {
+/** Add reward stars and optionally save related game data in the same update. */
+export function addStars(gameId: string, count = 1, data?: GameProgress['data']): number {
   const progress = loadProgress(gameId)
   progress.stars += Math.max(0, Math.floor(count))
+  if (data) progress.data = { ...progress.data, ...data }
   store(gameId, progress)
   return progress.stars
 }

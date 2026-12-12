@@ -23,6 +23,12 @@ though the design conversations happen in Ukrainian.
 
 ## Queue
 
+Cloud Paws uses a separate canvas painter for level 3, a colouring book with
+graphite outlines, book steps and folding bridges. Its tower waits for a jump
+at each ledge and sends the runner to the next ledge on the other side. Level 4
+uses the same course model for cargo lifts, moving toy robots and laser gates
+with a visible warning phase.
+
 | #   | Design                                               | Adds which cognitive axis              | Status                |
 | --- | ---------------------------------------------------- | -------------------------------------- | --------------------- |
 | 1   | [Food conveyor](feed-the-monster-conveyor.md)        | timing, inhibition, sustained scanning | shipped               |

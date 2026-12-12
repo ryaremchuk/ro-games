@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { resetProgressMemory } from '../../shared/progress'
+import { addStars, getStars, resetProgressMemory } from '../../shared/progress'
 import { sleepingIsland } from './sleepingIsland'
 import { footPose, plantBoot } from './hero'
 import { elevationAt, track } from './course'
-import { canPlay, completedLevels, levels, recordCompletion } from './levels'
+import { GAME_ID, completedLevelMask, isComplete, levels, recordCompletion } from './levels'
 import { CloudPawsRun } from './run'
 import { CloudPawsMovement, movementProfiles } from './movement'
 
@@ -437,20 +437,36 @@ describe('Cloud Paws', () => {
     expect(run.position).toBe(path.length)
   })
 
-  it('keeps future tiles locked until a course exists and the previous level is cleared', () => {
-    const [first, second] = levels
-    const playableSecond = { ...second, course: sleepingIsland }
-    expect(levels).toHaveLength(6)
-    expect(canPlay(first, completedLevels())).toBe(true)
-    expect(canPlay(playableSecond, completedLevels())).toBe(false)
-    recordCompletion(playableSecond)
-    expect(completedLevels()).toBe(0)
+  it('awards one star per course even when played out of order', () => {
+    const [first, , , fourth] = levels
+    recordCompletion(fourth)
+    recordCompletion(fourth)
+    expect(getStars(GAME_ID)).toBe(1)
+    expect(isComplete(fourth, completedLevelMask())).toBe(true)
+    expect(isComplete(first, completedLevelMask())).toBe(false)
     recordCompletion(first)
+    expect(getStars(GAME_ID)).toBe(2)
+    expect(levels.filter((level) => isComplete(level, completedLevelMask()))).toEqual([
+      first,
+      fourth,
+    ])
+  })
+
+  it('keeps earlier sequential clears when a new course is completed out of order', () => {
+    const [first, second, , fourth] = levels
+    addStars(GAME_ID, 2)
+    expect(levels.filter((level) => isComplete(level, completedLevelMask()))).toEqual([
+      first,
+      second,
+    ])
     recordCompletion(first)
-    expect(completedLevels()).toBe(1)
-    expect(canPlay(first, completedLevels())).toBe(true)
-    expect(canPlay(second, completedLevels())).toBe(false)
-    expect(canPlay(playableSecond, completedLevels())).toBe(true)
+    recordCompletion(fourth)
+    expect(getStars(GAME_ID)).toBe(3)
+    expect(levels.filter((level) => isComplete(level, completedLevelMask()))).toEqual([
+      first,
+      second,
+      fourth,
+    ])
   })
 
   it('lets the child skip both adventures or play both in one run and rejoin forward', () => {

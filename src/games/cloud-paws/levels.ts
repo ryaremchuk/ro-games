@@ -1,33 +1,45 @@
-import { addStars, getStars, subscribeProgress } from '../../shared/progress'
+import { addStars, loadProgress, subscribeProgress } from '../../shared/progress'
 import meadowCover from '../../launcher/art/cover-cloud-paws.webp'
 import { sleepingIsland } from './sleepingIsland'
+import { lanternSea } from './lanternSea'
+import { paperCourse } from './paperCourse'
+import { factoryCourse } from './factoryCourse'
+import seaCover from './art/lantern-sea-cover.webp'
+import paperCover from './art/paper-cover.webp'
+import factoryCover from './art/factory-cover.webp'
 import type { Course } from './course'
 
 export const GAME_ID = 'cloud-paws'
 
 export interface Level {
   number: number
-  title?: string
-  cover?: string
-  course?: Course
+  title: string
+  cover: string
+  course: Course
 }
 
 export const levels: readonly Level[] = [
   { number: 1, title: 'Сад під хмарами', cover: meadowCover, course: sleepingIsland },
-  { number: 2 },
-  { number: 3 },
-  { number: 4 },
-  { number: 5 },
-  { number: 6 },
+  { number: 2, title: 'Море загублених ліхтариків', cover: seaCover, course: lanternSea },
+  { number: 3, title: 'Альбом, що ожив', cover: paperCover, course: paperCourse },
+  { number: 4, title: 'Фабрика великих роботів', cover: factoryCover, course: factoryCourse },
 ]
 
-export const completedLevels = () => getStars(GAME_ID)
 export const subscribeLevels = (change: () => void) => subscribeProgress(GAME_ID, change)
 
-export function canPlay(level: Level, completed: number): level is Level & { course: Course } {
-  return !!level.course && level.number <= completed + 1
+export function completedLevelMask(): number {
+  const { data, stars } = loadProgress(GAME_ID)
+  // Older saves awarded stars in level order.
+  return data.completedLevelMask ?? (1 << Math.min(stars, levels.length)) - 1
+}
+
+const levelBit = (level: Level) => 1 << (level.number - 1)
+
+export function isComplete(level: Level, mask: number): boolean {
+  return (mask & levelBit(level)) !== 0
 }
 
 export function recordCompletion(level: Level): void {
-  if (level.course && level.number === completedLevels() + 1) addStars(GAME_ID)
+  const mask = completedLevelMask()
+  if (!isComplete(level, mask)) addStars(GAME_ID, 1, { completedLevelMask: mask | levelBit(level) })
 }

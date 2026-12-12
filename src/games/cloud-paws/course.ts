@@ -1,8 +1,35 @@
 export type Material = 'earth' | 'felt' | 'cloud' | 'rock'
 export type GiftKind = 'apple' | 'berries' | 'cookie'
-export type SecretKind = 'snail' | 'whale' | 'choir' | 'crystal'
+export type SecretKind =
+  | 'snail'
+  | 'whale'
+  | 'choir'
+  | 'crystal'
+  | 'shoal'
+  | 'jellies'
+  | 'wreck'
+  | 'paperBird'
+  | 'paperStars'
+  | 'factoryBot'
+  | 'factoryGears'
 export type Outfit = 'everyday' | 'astronaut' | 'miner'
-export type Backdrop = 'meadow' | 'sky' | 'grove' | 'moon' | 'cave' | 'orbit' | 'magma'
+export type Backdrop =
+  | 'meadow'
+  | 'sky'
+  | 'grove'
+  | 'moon'
+  | 'cave'
+  | 'orbit'
+  | 'magma'
+  | 'lagoon'
+  | 'jellyGarden'
+  | 'sunkenShip'
+  | 'lanternCity'
+  | 'paper'
+  | 'assemblyHall'
+  | 'testingHall'
+  | 'liftTower'
+  | 'dispatchHall'
 export type TerrainColor = 'grass' | 'honey' | 'blue' | 'plum'
 
 type Point = [number, number]
@@ -19,6 +46,7 @@ export interface Track {
 export type Bramble = readonly [start: number, end: number, height: number, track: Track]
 export type Secret = { at: number; elevation: number; kind: SecretKind; message: string }
 export type Gift = { at: number; elevation: number; kind: GiftKind }
+export type Lantern = { at: number; elevation: number }
 
 export interface MovementProfile {
   walkSpeed: number
@@ -41,7 +69,7 @@ export interface Motion {
   to: Track
   duration: number
   arc: number
-  kind: 'magnet' | 'drop' | 'geyser'
+  kind: 'magnet' | 'drop' | 'geyser' | 'bubble' | 'fold' | 'lift' | 'wallHop'
 }
 
 export function reverseMotion(motion: Motion): Motion {
@@ -62,11 +90,12 @@ export type TrackConnector = { at: number; piece: Track } & (
 
 export interface Finale {
   at: number
-  kind: 'party' | 'observatory' | 'workshop'
+  kind: 'party' | 'observatory' | 'workshop' | 'lanternParty' | 'paperParty' | 'factoryParty'
 }
 
 export interface RoutePath {
   id: string
+  theme?: 'ocean' | 'paper' | 'factory'
   direction: 1 | -1
   length: number
   surface: Track[]
@@ -76,8 +105,11 @@ export interface RoutePath {
   brambles: readonly Bramble[]
   secrets: Secret[]
   gifts: Gift[]
+  lanterns?: Lantern[]
+  movingHazards?: MovingHazard[]
   spring?: { at: number; track: Track; power: number; backwards?: true }[]
   motions?: Motion[]
+  wallClimb?: (Motion & { kind: 'wallHop' })[]
   outfit?: { at: number; wear: Outfit; message: string }
   connectors?: TrackConnector[]
   finale?: Finale
@@ -86,10 +118,28 @@ export interface RoutePath {
   millAt?: number
 }
 
+export type MovingHazard = {
+  track: Track
+  width: number
+  height: number
+  period: number
+  offset: number
+} & ({ kind: 'patrol'; from: number; to: number } | { kind: 'laser'; at: number })
+
+export function hazardAt(hazard: MovingHazard, time: number) {
+  const cycle = ((time + hazard.offset) % hazard.period) / hazard.period
+  if (hazard.kind === 'patrol') {
+    const swing = (1 - Math.cos(cycle * Math.PI * 2)) / 2
+    return { at: mix(hazard.from, hazard.to, swing), state: 'active' } as const
+  }
+  const state = cycle < 0.56 ? 'idle' : cycle < 0.73 ? 'warning' : 'active'
+  return { at: hazard.at, state } as const
+}
+
 export interface Adventure {
   at: number
   rejoin: number
-  kind: 'sky' | 'cave'
+  kind: 'sky' | 'cave' | 'jelly' | 'wreck'
   path: RoutePath
 }
 

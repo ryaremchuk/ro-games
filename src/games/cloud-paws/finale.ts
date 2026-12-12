@@ -66,13 +66,13 @@ export function createFinale(
     ctx.restore()
   }
 
-  function party(at: number, x: number, y: number, frame: FinaleFrame) {
+  function party(at: number, x: number, y: number, frame: FinaleFrame, ocean: boolean) {
     const { xAt, groundAt, reduced, heroHeight: h, metres } = frame
     const r = h * 0.53
     const arrived = run.phase === 'finish'
     const energy = arrived ? mix(0.55, 1, smooth(run.phaseAge / 0.61)) : 0.55
     const flight = arrived ? run.giftFlight : null
-    sprite('partyArch', x + metres * 0.1, y + r * 0.08, metres * 3, h * 2.67, 1)
+    if (!ocean) sprite('partyArch', x + metres * 0.1, y + r * 0.08, metres * 3, h * 2.67, 1)
     const poses = friends.map((friend, index) => {
       const base = at + friend.offset
       const foot = groundAt(base)
@@ -154,8 +154,9 @@ export function createFinale(
     const x = xAt(at)
     if (x < -metres * 2 || x > width + metres * 2) return
     const y = groundAt(at)
-    if (kind === 'party') {
-      party(at, x, y, frame)
+    if (kind === 'paperParty') return
+    if (kind === 'party' || kind === 'lanternParty' || kind === 'factoryParty') {
+      party(at, x, y, frame, kind !== 'party')
       return
     }
 

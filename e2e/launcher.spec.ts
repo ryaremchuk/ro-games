@@ -11,14 +11,18 @@ test('launcher shows one tile per game, with Cloud Paws last', async ({ page }) 
   await page.screenshot({ path: 'e2e/__screenshots__/launcher.png' })
 })
 
-test('Cloud Paws opens the level picker and starts the first course', async ({ page }) => {
+test('Cloud Paws can start any course from a fresh level picker', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   await page.goto('./')
   await page.getByRole('link', { name: 'Хмаролап і сонні острови' }).click()
   const picker = page.getByRole('region', { name: 'Вибір рівня Хмаролапа' })
-  await expect(picker.getByRole('button')).toHaveCount(6)
-  await expect(picker.getByRole('button', { name: 'Рівень 2. Закрито' })).toBeDisabled()
+  const cards = picker.getByRole('button')
+  await expect(cards).toHaveCount(4)
+  for (const card of await cards.all()) await expect(card).toBeEnabled()
+  await picker.getByRole('button', { name: 'Рівень 4. Фабрика великих роботів' }).click()
+  await expect(page.getByRole('button', { name: 'Побігли' })).toBeVisible()
+  await page.getByRole('button', { name: 'До вибору рівня' }).click()
   await picker.getByRole('button', { name: 'Рівень 1. Сад під хмарами' }).click()
   const canvas = page.locator('.cloud-paws-stage canvas')
   await expect(canvas).toBeVisible()

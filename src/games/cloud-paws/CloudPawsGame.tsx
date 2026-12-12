@@ -2,9 +2,7 @@ import Phaser from 'phaser'
 import { useState, useSyncExternalStore } from 'react'
 import AppLoader from '../../shared/AppLoader'
 import cloud from '../../shared/art/felt-cloud.webp'
-import moon from '../../shared/art/felt-moon.webp'
 import retry from '../../shared/art/retry.webp'
-import star from '../../shared/art/level-star.webp'
 import { playTone } from '../../shared/audio'
 import PhaserGame from '../../shared/PhaserGame'
 import { viewportSize } from '../../shared/viewport'
@@ -12,7 +10,8 @@ import CloudPawsScene from './CloudPawsScene'
 import ManualControls from './ManualControls'
 import { artUrls } from './art'
 import type { Course } from './course'
-import { canPlay, completedLevels, levels, recordCompletion, subscribeLevels } from './levels'
+import { forks } from './forks'
+import { completedLevelMask, isComplete, levels, recordCompletion, subscribeLevels } from './levels'
 import type { Level } from './levels'
 import { CloudPawsRun } from './run'
 import type { ControlMode, RunEvent, RunSignal } from './run'
@@ -29,6 +28,7 @@ const sounds: Partial<Record<RunSignal, [number, number]>> = {
   cheer: [880, 185],
   choice: [526, 150],
   outfit: [714, 162],
+  lantern: [1174.66, 420],
 }
 
 const initialAnnouncement = 'Торкнися поля, щоб побігти й стрибати.'
@@ -80,15 +80,26 @@ function Stage({
     if (event.signal === 'finish') onComplete()
     const sound = sounds[event.signal]
     if (sound) playTone(...sound, 'sine', 0.095)
+    if (event.signal === 'lantern') playTone(1567.98, 620, 'sine', 0.045)
+    if (event.signal === 'finish' && course.path.theme === 'ocean') {
+      playTone(659.25, 610, 'sine', 0.07)
+      playTone(783.99, 840, 'sine', 0.05)
+    }
+    if (event.signal === 'finish' && course.path.theme === 'factory') {
+      playTone(392, 610, 'triangle', 0.045)
+      playTone(587.33, 830, 'sine', 0.065)
+    }
   }
 
   const finished = view.phase === 'finish'
   const manual = mode === 'manual'
   const travelling = view.phase === 'travel'
+  const climbing = view.phase === 'climb' || (travelling && run.travel?.kind === 'wallHop')
   const atStartOrFlag = view.phase === 'ready' || view.phase === 'restart'
   const waiting = !manual && atStartOrFlag
   const canChangeMode = atStartOrFlag || view.phase === 'running'
-  const showControls = manual && (atStartOrFlag || view.phase === 'running' || travelling)
+  const showControls =
+    manual && !climbing && (atStartOrFlag || view.phase === 'running' || travelling)
   return (
     <div className="cloud-paws-stage">
       <PhaserGame config={config} />
@@ -146,24 +157,35 @@ function Stage({
           <button
             className="cloud-paws-fork-tile cloud-paws-fork-adventure felt-button"
             type="button"
-            aria-label={run.choice.kind === 'sky' ? 'Летіти вгору' : 'Спуститися в шахту'}
+            aria-label={forks[run.choice.kind].label}
             onClick={() => run.choose(true)}
           >
-            <img src={run.choice.kind === 'sky' ? artUrls.mill : artUrls.pipeIcon} alt="" />
+            <img src={artUrls[forks[run.choice.kind].icon]} alt="" />
           </button>
           <button
             className="cloud-paws-fork-tile felt-button"
             type="button"
-            aria-label="Головна стежка"
+            aria-label={course.path.theme === 'ocean' ? 'Далі до міста' : 'Головна стежка'}
             onClick={() => run.choose(false)}
           >
-            <img src={artUrls.mainTrail} alt="" />
+            <img src={course.path.theme === 'ocean' ? artUrls.beacon : artUrls.mainTrail} alt="" />
           </button>
         </div>
       )}
       {ready && showControls && <ManualControls run={run} travelling={travelling} />}
-      {ready && (waiting || finished) && (
+      {ready && (waiting || finished || climbing) && (
         <div className="cloud-paws-actions">
+          {climbing && (
+            <button
+              className="cloud-paws-action cloud-paws-manual-jump felt-button"
+              type="button"
+              onClick={() => run.tap()}
+              aria-label="Стрибнути на наступну поличку"
+              aria-disabled={travelling}
+            >
+              <span className="cloud-paws-jump-icon" aria-hidden />
+            </button>
+          )}
           {waiting && (
             <button
               className="cloud-paws-action felt-button"
@@ -208,8 +230,8 @@ function Stage({
 }
 
 export default function CloudPawsGame() {
-  const completed = useSyncExternalStore(subscribeLevels, completedLevels)
-  const [level, setLevel] = useState<(Level & { course: Course }) | null>(null)
+  const completed = useSyncExternalStore(subscribeLevels, completedLevelMask)
+  const [level, setLevel] = useState<Level | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [mode, setMode] = useState<ControlMode>('auto')
 
@@ -233,43 +255,20 @@ export default function CloudPawsGame() {
       <img className="cloud-paws-cloud cloud-paws-cloud-right" src={cloud} alt="" />
       <div className="cloud-paws-level-grid">
         {levels.map((entry) => {
-          const playable = canPlay(entry, completed)
-          const cleared = entry.number <= completed
-          const label = [
-            'Рівень ' + entry.number,
-            entry.title,
-            cleared ? 'Пройдено' : playable ? '' : 'Закрито',
-          ]
-            .filter(Boolean)
-            .join('. ')
+          const cleared = isComplete(entry, completed)
+          const label = `Рівень ${entry.number}. ${entry.title}${cleared ? '. Пройдено' : ''}`
           return (
             <button
-              className={'cloud-paws-tile' + (playable ? '' : ' cloud-paws-locked')}
+              className="cloud-paws-tile"
               key={entry.number}
               type="button"
-              disabled={!playable}
               aria-label={label}
-              onClick={() => {
-                if (canPlay(entry, completed)) setLevel(entry)
-              }}
+              onClick={() => setLevel(entry)}
             >
-              {entry.cover ? (
-                <img className="cloud-paws-tile-art" src={entry.cover} alt="" />
-              ) : (
-                <img
-                  className="cloud-paws-mystery"
-                  src={entry.number % 2 === 0 ? cloud : moon}
-                  alt=""
-                />
-              )}
+              <img className="cloud-paws-tile-art" src={entry.cover} alt="" />
               <span className="cloud-paws-number felt-level" aria-hidden>
                 {entry.number}
               </span>
-              {cleared ? (
-                <img className="cloud-paws-completed" src={star} alt="" />
-              ) : (
-                !playable && <span className="cloud-paws-lock" aria-hidden />
-              )}
             </button>
           )
         })}

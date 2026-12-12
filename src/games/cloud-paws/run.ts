@@ -1,8 +1,9 @@
-import { clamp, contains, elevationAt, mix, reverseMotion, smooth } from './course'
+import { clamp, contains, elevationAt, hazardAt, mix, reverseMotion, smooth } from './course'
 import type {
   Adventure,
   Course,
   GiftKind,
+  Lantern,
   Motion,
   Outfit,
   RoutePath,
@@ -10,12 +11,15 @@ import type {
   Track,
 } from './course'
 import type { AvatarForm } from './avatar'
+import { forks } from './forks'
+import type { ForkJourney } from './forks'
 import { CloudPawsMovement } from './movement'
 import type { HorizontalDirection } from './movement'
 
 export type { HorizontalDirection } from './movement'
 
-export type Phase = 'ready' | 'running' | 'choice' | 'travel' | 'oops' | 'restart' | 'finish'
+export type Phase =
+  'ready' | 'running' | 'choice' | 'climb' | 'travel' | 'oops' | 'restart' | 'finish'
 export type ControlMode = 'auto' | 'manual'
 export type RunSignal =
   | 'start'
@@ -32,6 +36,7 @@ export type RunSignal =
   | 'transfer'
   | 'choice'
   | 'outfit'
+  | 'lantern'
 
 export interface RunEvent {
   signal: RunSignal
@@ -45,7 +50,7 @@ interface Location {
   outfit: Outfit
 }
 
-type JourneyKind = 'wind' | 'pipe' | 'rocket' | 'drill' | Motion['kind']
+type JourneyKind = ForkJourney | Motion['kind']
 
 interface Travel {
   kind: JourneyKind
@@ -75,6 +80,12 @@ const transportMessage: Record<JourneyKind, string> = {
   magnet: 'Хмаролапа підхопило й понесло до нового уступу!',
   geyser: 'Гарячий струмінь підкинув Хмаролапа!',
   drop: 'Довгий політ до лавового озера!',
+  bubble: 'Велика бульбашка несе Хмаролапа через провалля!',
+  currentUp: 'Течія підхопила Хмаролапа й понесла вгору!',
+  currentDown: 'Течія повела Хмаролапа вглиб!',
+  fold: 'Паперовий місток розгорнувся під лапами!',
+  lift: 'Підйомник підхопив Хмаролапа!',
+  wallHop: 'Хмаролап стрибає на поличку!',
 }
 
 /** Progress is measured along the selected path; its direction is a presentation choice. */
@@ -93,6 +104,7 @@ export class CloudPawsRun {
   pickupGlow = 0
   readonly secrets = new Set<SecretKind>()
   readonly collected = new Set<string>()
+  readonly litLanterns = new Map<Lantern, number>()
   readonly bag: GiftKind[] = []
   effect: { kind: SecretKind; age: number } | null = null
   giftFlight: { kind: GiftKind; friend: number; age: number } | null = null
@@ -104,6 +116,7 @@ export class CloudPawsRun {
   private readonly heldDirections = new Map<string, HorizontalDirection>()
   private inputDirection: HorizontalDirection | 0 = 0
   private jumpInput: string | null = null
+  private climbStep = -1
   private readonly movement = new CloudPawsMovement()
   private saved: Location
   private impact: { at: number; y: number; camera: number; duration: number } | null = null
@@ -150,7 +163,7 @@ export class CloudPawsRun {
   }
 
   get avatar(): AvatarForm {
-    if (this.phase === 'oops') return { kind: 'balloon' }
+    if (this.phase === 'oops' && this.path.theme !== 'ocean') return { kind: 'balloon' }
     const vehicle = this.travel?.kind
     if (vehicle === 'rocket' || vehicle === 'drill') return { kind: vehicle }
     return { kind: 'runner', outfit: this.outfit }
@@ -167,6 +180,10 @@ export class CloudPawsRun {
   get crossing(): Travel | null {
     const ride = this.travel
     return ride && ride.from.path !== ride.to.path ? ride : null
+  }
+
+  get nextWallHop(): Motion | undefined {
+    return this.phase === 'climb' ? this.path.wallClimb?.[this.climbStep] : undefined
   }
 
   trackAt(at: number): Track | null {
@@ -230,6 +247,17 @@ export class CloudPawsRun {
 
   pressJump(source: string): void {
     if (this.jumpInput !== null) return
+    const hop = this.nextWallHop
+    if (hop) {
+      this.startJourney(
+        hop.kind,
+        { ...this.location(), at: hop.end, y: elevationAt(hop.to, hop.end) },
+        hop.duration,
+        hop,
+      )
+      this.notify({ signal: 'jump' })
+      return
+    }
     if (this.phase === 'ready' || this.phase === 'restart') {
       this.enter('running', 'start', controlHint[this.mode])
       if (this.mode === 'auto') return
@@ -256,16 +284,17 @@ export class CloudPawsRun {
     this.decided.add(choice)
     this.choice = null
     if (!detour) {
-      this.enter('running', 'start', 'Вперед до наступного острова!')
+      this.enter(
+        'running',
+        'start',
+        this.path.theme === 'ocean' ? 'Пливемо далі до міста!' : 'Вперед до наступного острова!',
+      )
       return
     }
     this.adventure = choice
     const start = this.pathLocation(choice.path, 0)
-    this.startJourney(
-      choice.kind === 'sky' ? 'wind' : 'pipe',
-      start,
-      choice.kind === 'sky' ? 2.65 : 2.9,
-    )
+    const fork = forks[choice.kind]
+    this.startJourney(fork.outbound, start, fork.departureSeconds)
   }
 
   give(): void {
@@ -292,7 +321,8 @@ export class CloudPawsRun {
     }
     if (this.phase === 'running') {
       const steps = Math.max(1, Math.ceil(delta * 120))
-      for (let i = 0; i < steps && this.phase === 'running'; i++) this.move(delta / steps)
+      for (let i = 0; i < steps && this.phase === 'running'; i++)
+        this.move(delta / steps, this.age - delta + (delta * (i + 1)) / steps)
     } else if (this.phase === 'travel') {
       this.moveJourney(delta)
     } else if (this.phase === 'finish') {
@@ -307,7 +337,9 @@ export class CloudPawsRun {
   }
 
   private cameraFor(path: RoutePath, y: number): number {
-    return path === this.course.path ? y * 0.6 : y
+    return path === this.course.path && path.theme !== 'factory' && path.theme !== 'paper'
+      ? y * 0.6
+      : y
   }
 
   private groundAt(path: RoutePath, at: number): number {
@@ -348,7 +380,13 @@ export class CloudPawsRun {
       duration: 1.18 + Math.min(1.2, Math.abs(this.position - this.saved.at) * 0.075),
     }
     this.effect = null
-    this.enter('oops', 'oops', reason + ' Вітер несе Хмаролапа до прапорця.')
+    const rescue =
+      this.path.theme === 'ocean'
+        ? 'Бульбашка'
+        : this.path.theme === 'paper'
+          ? 'Паперовий парашут'
+          : 'Вітер'
+    this.enter('oops', 'oops', reason + ' ' + rescue + ' несе Хмаролапа до прапорця.')
   }
 
   private rewind(): void {
@@ -408,6 +446,19 @@ export class CloudPawsRun {
     if (t < 1) return
     this.settle(to, ride.motion?.to)
     this.travel = null
+    if (ride.kind === 'wallHop') {
+      this.climbStep++
+      this.findCollectibles()
+      if (this.path.wallClimb?.[this.climbStep]) {
+        this.waitForWallHop()
+      } else {
+        this.climbStep = -1
+        this.movement.facing = this.path.direction
+        this.saved = this.location()
+        this.enter('running', 'checkpoint', 'Хмаролап на вершині! Прапорець збережено.')
+      }
+      return
+    }
     if (from.path !== to.path) {
       this.cameraY = ride.toCamera
       this.saved = this.location()
@@ -421,7 +472,14 @@ export class CloudPawsRun {
     this.enter('running', 'transfer', this.path.zones[this.zoneIndex(this.position)].line + '!')
   }
 
-  private move(delta: number): void {
+  private waitForWallHop(): void {
+    const hop = this.path.wallClimb?.[this.climbStep]
+    if (!hop) return
+    this.movement.facing = hop.end > hop.at ? 1 : -1
+    this.enter('climb', 'checkpoint', 'Стрибни до полички, яка підсвічена.')
+  }
+
+  private move(delta: number, time: number): void {
     const before = this.position
     const manual = this.mode === 'manual'
     const direction = manual ? this.inputDirection * this.path.direction : 1
@@ -435,17 +493,20 @@ export class CloudPawsRun {
     const approach = fork ? mix(0.34, 1, smooth((fork.at - before) / 0.61)) : 1
     const step = this.movement.horizontalStep(delta, direction, manual, zone.movement)
     const next = Math.max(0, Math.min(this.path.length, before + step * approach))
-    const position = fork ? Math.min(fork.at, next) : next
+    const firstHop = this.path.wallClimb?.[0]
+    const approachClimb = firstHop && direction >= 0 && before <= firstHop.at && next >= firstHop.at
+    const position = Math.min(next, fork?.at ?? next, approachClimb ? firstHop.at : next)
     const profile = this.path.zones[this.zoneIndex(position)].movement
     this.movement.moveTo(position, this.path.direction)
     this.movement.followTerrain(delta, this.path.tracks, profile)
+    if (approachClimb && position === firstHop.at && this.footing === firstHop.from) {
+      this.climbStep = 0
+      this.waitForWallHop()
+      return
+    }
     if (fork && position === fork.at) {
       this.choice = fork
-      this.enter(
-        'choice',
-        'choice',
-        fork.kind === 'sky' ? 'Летіти вгору чи бігти далі?' : 'Спуститися в шахту чи бігти далі?',
-      )
+      this.enter('choice', 'choice', forks[fork.kind].question)
       return
     }
     const crossed = (at: number) => before < at && at <= position
@@ -453,10 +514,8 @@ export class CloudPawsRun {
     const crossedBack = (at: number) => position < at && at <= before
     const authoredMotion = this.path.motions?.find((item) =>
       backwards
-        ? crossedBack(item.end) && Math.abs(this.altitude - elevationAt(item.to, item.end)) < 0.34
-        : before <= item.at &&
-          item.at < position &&
-          Math.abs(this.altitude - elevationAt(item.from, item.at)) < 0.34,
+        ? crossedBack(item.end) && this.canBoard(item, item.to, item.end)
+        : before <= item.at && item.at < position && this.canBoard(item, item.from, item.at),
     )
     const motion = authoredMotion && (backwards ? reverseMotion(authoredMotion) : authoredMotion)
     if (motion) {
@@ -485,7 +544,15 @@ export class CloudPawsRun {
       this.notify({ signal: 'jump' })
 
     if (this.movement.fell) {
-      this.lose('Хмаролап упав у ямку.')
+      this.lose(this.path.theme === 'ocean' ? 'Ой, провалля!' : 'Хмаролап упав у ямку.')
+      return
+    }
+    for (const hazard of this.path.movingHazards ?? []) {
+      const { at, state } = hazardAt(hazard, time)
+      if (state !== 'active' || Math.abs(at - position) >= hazard.width / 2) continue
+      const base = elevationAt(hazard.track, position)
+      if (this.altitude < base - 0.023 || this.altitude >= base + hazard.height) continue
+      this.lose(hazard.kind === 'laser' ? 'Ой, лазер увімкнувся!' : 'Ой, котиться робот!')
       return
     }
     if (
@@ -495,7 +562,10 @@ export class CloudPawsRun {
         return this.altitude >= base - 0.023 && this.altitude < base + tall * 0.75
       })
     ) {
-      this.lose('Ой, колючки!')
+      const theme = this.path.theme
+      this.lose(
+        theme === 'ocean' ? 'Ой, морські їжаки!' : theme === 'paper' ? 'Ой, шипи!' : 'Ой, колючки!',
+      )
       return
     }
     const outfit = this.path.outfit
@@ -512,20 +582,45 @@ export class CloudPawsRun {
     if (position < this.path.length || !this.footing) return
     if (this.adventure) {
       this.startJourney(
-        this.adventure.kind === 'sky' ? 'rocket' : 'drill',
+        forks[this.adventure.kind].inbound,
         this.pathLocation(this.course.path, this.adventure.rejoin),
         3.55,
       )
     } else {
+      const finale = this.path.finale?.kind
+      const greeting = this.bag.length
+        ? 'Друзі чекають на гостинці!'
+        : 'Друзі раді бачити Хмаролапа!'
       this.enter(
         'finish',
         'finish',
-        this.bag.length ? 'Друзі чекають на гостинці!' : 'Друзі раді бачити Хмаролапа!',
+        finale === 'lanternParty'
+          ? 'Маяк засвітився! Місто вітає Хмаролапа!'
+          : finale === 'paperParty'
+            ? 'Остання сторінка розфарбована!'
+            : finale === 'factoryParty'
+              ? 'Великий робот прокинувся!'
+              : greeting,
       )
     }
   }
 
+  private canBoard(motion: Motion, bed: Track, at: number): boolean {
+    const clearance = ['bubble', 'fold', 'lift'].includes(motion.kind) ? 0.64 : 0.34
+    return Math.abs(this.altitude - elevationAt(bed, at)) < clearance
+  }
+
   private findCollectibles(): void {
+    for (const lantern of this.path.lanterns ?? []) {
+      if (
+        this.litLanterns.has(lantern) ||
+        Math.abs(this.position - lantern.at) > 0.21 ||
+        Math.abs(this.altitude - lantern.elevation) > 0.09
+      )
+        continue
+      this.litLanterns.set(lantern, this.age)
+      this.notify({ signal: 'lantern', announcement: 'Ліхтарик засвітився!' })
+    }
     for (const secret of this.path.secrets) {
       if (
         this.secrets.has(secret.kind) ||

@@ -11,8 +11,9 @@ import kitten from '../feed-the-monster/art/friend-3-kitten.webp'
 import kittenBite from '../feed-the-monster/art/friend-3-kitten-bite.webp'
 import kittenJoy from '../feed-the-monster/art/friend-3-kitten-joy.webp'
 import spark from '../../shared/art/felt-spark.webp'
+import type { RoutePath } from './course'
 
-export const artUrls = {
+const sharedArt = {
   meadow: new URL('./art/meadow.webp', import.meta.url).href,
   sky: new URL('./art/sky.webp', import.meta.url).href,
   grove: new URL('./art/grove.webp', import.meta.url).href,
@@ -67,6 +68,41 @@ export const artUrls = {
   whale: new URL('./art/whale.webp', import.meta.url).href,
   spark,
 } as const
+
+const oceanArt = {
+  lagoon: new URL('./art/lagoon.webp', import.meta.url).href,
+  jellyGarden: new URL('./art/jelly-garden.webp', import.meta.url).href,
+  sunkenShip: new URL('./art/sunken-ship.webp', import.meta.url).href,
+  lanternCity: new URL('./art/lantern-city.webp', import.meta.url).href,
+  jellyfish: new URL('./art/jellyfish.webp', import.meta.url).href,
+  ship: new URL('./art/ship.webp', import.meta.url).href,
+  beacon: new URL('./art/beacon.webp', import.meta.url).href,
+} as const
+
+const factoryArt = {
+  assemblyHall: new URL('./art/assembly-hall.webp', import.meta.url).href,
+  testingHall: new URL('./art/testing-hall.webp', import.meta.url).href,
+  liftTower: new URL('./art/lift-tower.webp', import.meta.url).href,
+  dispatchHall: new URL('./art/dispatch-hall.webp', import.meta.url).href,
+  bigRobot: new URL('./art/big-robot.webp', import.meta.url).href,
+  patrolRobot: new URL('./art/patrol-robot.webp', import.meta.url).href,
+  laserPost: new URL('./art/laser-post.webp', import.meta.url).href,
+} as const
+
+export const artUrls = { ...sharedArt, ...oceanArt, ...factoryArt } as const
+
+export function stageArtUrls(theme: RoutePath['theme']): Partial<typeof artUrls> {
+  switch (theme) {
+    case 'ocean':
+      return { ...sharedArt, ...oceanArt }
+    case 'factory':
+      return { ...sharedArt, ...factoryArt }
+    case 'paper':
+      return {}
+    default:
+      return sharedArt
+  }
+}
 
 export type ArtKey = keyof typeof artUrls
 export type StageArt = Record<ArtKey, HTMLImageElement>

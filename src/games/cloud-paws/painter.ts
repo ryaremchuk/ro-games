@@ -1,11 +1,14 @@
 import type { StageArt } from './art'
-import { clamp, contains, elevationAt, mix, reverseMotion, smooth } from './course'
+import { clamp, contains, elevationAt, hazardAt, mix, reverseMotion, smooth } from './course'
 import type { RoutePath, Track, TrackConnector } from './course'
 import { stageDrawing } from './drawing'
 import type { Point } from './drawing'
 import { costumeArt, createAvatar } from './avatar'
 import { INFLATE_SECONDS } from './run'
 import { createFinale } from './finale'
+import { forks } from './forks'
+import { createOcean, oceanColors } from './ocean'
+import { createFactory, factoryPalette, factoryWake } from './factory'
 import type { CloudPawsRun } from './run'
 
 const fabricKeys = ['grass', 'honey', 'blue', 'earth', 'plum', 'fleece'] as const
@@ -30,6 +33,8 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   const { sprite, backdrop, thread, contactShadow } = drawing
   const drawHero = createAvatar(ctx, drawing)
   const drawFinale = createFinale(ctx, run, drawing)
+  const ocean = createOcean(ctx, drawing)
+  const factory = createFactory(ctx, drawing)
   const secrets = [course.path, ...course.adventures.map((item) => item.path)].flatMap(
     (path) => path.secrets,
   )
@@ -62,6 +67,14 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       0,
       view.path.zones.findLastIndex((zone) => zone.at <= at),
     )
+  const underwater = () => view.path.theme === 'ocean'
+  const inFactory = () => view.path.theme === 'factory'
+  const waterTime = () => (reduced ? 0 : run.age)
+  const cityLight = () =>
+    run.phase === 'finish' && view.path === run.path && underwater()
+      ? (reduced ? 1 : smooth(run.phaseAge / 1.55)) *
+        (0.76 + Math.min(0.24, run.litLanterns.size * 0.039 + run.delivered * 0.026))
+      : 0
 
   function spark(x: number, y: number, radius: number, opacity = 1, angle = 0) {
     sprite('spark', x, y, radius * 2, radius * 2, 0.5, angle, opacity)
@@ -70,6 +83,16 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   function dust(start: number, x: number, y: number) {
     const t = clamp((run.age - start) / 0.37)
     if (reduced || t >= 1 || start < 0) return
+    if (underwater()) {
+      for (let i = 0; i < 4; i++)
+        ocean.bubble(
+          x + (i - 1.5) * size * (0.18 + t * 0.18),
+          y - t * size * 0.7,
+          size * 0.08,
+          (1 - t) * 0.72,
+        )
+      return
+    }
     for (let i = 0; i < 4; i++) {
       const direction = i % 2 ? -1 : 1
       sprite(
@@ -94,8 +117,8 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const next = view.path.zones[zoneIndex + 1]
     const drift = reduced ? 0 : Math.sin(view.position * 0.17) * 0.37 * view.path.direction
     const rise = reduced ? 0 : Math.sin(view.camera * 1.55) * 0.34
-    backdrop(zone.backdrop, width, height, drift, rise)
-    if (next)
+    if (zone.backdrop !== 'paper') backdrop(zone.backdrop, width, height, drift, rise)
+    if (next && next.backdrop !== 'paper')
       backdrop(
         next.backdrop,
         width,
@@ -104,6 +127,16 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         rise,
         smooth((view.position - next.at + 2.45) / 2.45),
       )
+    if (underwater()) {
+      ocean.water(width, height, waterTime(), view.position, cityLight())
+      ctx.restore()
+      return
+    }
+    if (inFactory()) {
+      if (!reduced) factory.air(width, height, run.age, view.position)
+      ctx.restore()
+      return
+    }
     if (reduced) {
       ctx.restore()
       return
@@ -179,6 +212,79 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     ctx.restore()
   }
 
+  function reefTrack(points: Point[], zone: RoutePath['zones'][number]) {
+    const [stone, tread, stitch] = oceanColors(zone.backdrop)
+    const depth = size * 1.23
+    const shape = trackOutline(points, depth)
+    ctx.save()
+    ctx.shadowColor = '#171a33a8'
+    ctx.shadowBlur = size * 0.18
+    ctx.shadowOffsetY = size * 0.14
+    ctx.fillStyle = stone
+    ctx.fill(shape)
+    ctx.shadowColor = 'transparent'
+    ctx.save()
+    ctx.globalAlpha *= 0.23
+    fabric(shape, 'plum', stone, yAt(0))
+    ctx.restore()
+    const rim = trackOutline(points, size * 0.34)
+    ctx.fillStyle = tread
+    ctx.fill(rim)
+    ctx.save()
+    ctx.globalAlpha *= 0.2
+    fabric(rim, zone.turf, tread, yAt(0))
+    ctx.restore()
+    thread(points, stitch, Math.max(1, size * 0.035))
+    ctx.setLineDash([size * 0.081, size * 0.086])
+    ctx.lineDashOffset = -view.position * metres * view.path.direction
+    thread(
+      points.map(([x, y]) => [x, y + size * 0.234]),
+      stitch,
+      size * 0.042,
+    )
+    ctx.restore()
+  }
+
+  function machineTrack(
+    points: Point[],
+    zone: RoutePath['zones'][number],
+    start: number,
+    end: number,
+    piece: Track,
+  ) {
+    const [base, band, rivet] = factoryPalette(zone.backdrop)
+    const depth = size * 0.95
+    const shape = trackOutline(points, depth)
+    ctx.save()
+    ctx.shadowColor = '#3e273d9a'
+    ctx.shadowBlur = size * 0.22
+    ctx.shadowOffsetY = size * 0.21
+    ctx.fillStyle = base
+    ctx.fill(shape)
+    ctx.shadowColor = 'transparent'
+    ctx.save()
+    ctx.globalAlpha *= 0.26
+    fabric(shape, 'earth', base, yAt(0))
+    ctx.restore()
+    ctx.fillStyle = band
+    ctx.fill(trackOutline(points, size * 0.32))
+    thread(points, rivet, Math.max(1, size * 0.041))
+    for (let i = Math.ceil(start / 0.38); i < end / 0.38; i++) {
+      const at = i * 0.38
+      const x = xAt(at)
+      const y = yAt(elevationAt(piece, at)) + depth * 0.55
+      ctx.beginPath()
+      ctx.arc(x, y, size * 0.078, 0, Math.PI * 2)
+      ctx.fillStyle = '#3f2b4d75'
+      ctx.fill()
+      ctx.beginPath()
+      ctx.arc(x - size * 0.015, y - size * 0.023, size * 0.055, 0, Math.PI * 2)
+      ctx.fillStyle = band
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+
   function track(piece: Track, min: number, max: number) {
     const start = Math.max(piece.start, min)
     const end = Math.min(piece.end, max)
@@ -200,6 +306,14 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
 
     const zone = view.path.zones[zoneIndexAt((piece.start + piece.end) / 2)]
     if (view.path.direction === -1) points.reverse()
+    if (underwater()) {
+      reefTrack(points, zone)
+      return
+    }
+    if (inFactory()) {
+      machineTrack(points, zone, start, end, piece)
+      return
+    }
     const floating = piece.material === 'cloud'
     const cave = piece.group === 'cave'
     const face: Fabric = floating
@@ -409,7 +523,13 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       if (!visible(motion.at)) continue
       const x = xAt(motion.at)
       const y = yAt(elevationAt(motion.from, motion.at))
-      if (motion.kind !== 'drop') {
+      if (motion.kind === 'lift') {
+        factory.station(x, y, size, false)
+        if (run.mode !== 'manual' && visible(motion.end))
+          factory.station(xAt(motion.end), yAt(elevationAt(motion.to, motion.end)), size, true)
+      } else if (motion.kind === 'bubble') {
+        ocean.inlet(x, y, size, waterTime())
+      } else if (motion.kind !== 'drop') {
         const steam = motion.kind === 'geyser'
         sprite(steam ? 'mushroom' : 'crystal', x, y + size * 0.08, size * 1.21, size * 1.14)
         for (let i = 0; i < 3; i++) {
@@ -469,6 +589,43 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
 
   function drawCourseDetails(min: number, max: number) {
     const visible = (at: number) => at >= min && at <= max
+    for (const hazard of view.path.movingHazards ?? []) {
+      const { at, state } = hazardAt(hazard, run.age)
+      if (!visible(at)) continue
+      const x = xAt(at)
+      const y = yAt(elevationAt(hazard.track, at))
+      const w = hazard.width * metres
+      const h = hazard.height * vertical
+      if (hazard.kind === 'laser') factory.beam(x, y, w, h, size, state)
+      else factory.patrol(x, y, w, h, size, reduced ? 0 : Math.sin(run.age * 4.2) * 0.045)
+    }
+    if (underwater()) {
+      for (const fork of course.adventures) {
+        if (view.path !== course.path || !visible(fork.at)) continue
+        const floor = trackAt(fork.at)
+        if (floor)
+          ocean.fork(
+            forks[fork.kind].icon,
+            xAt(fork.at + 0.47),
+            yAt(elevationAt(floor, fork.at + 0.47)) - size * 0.37,
+            size,
+            waterTime(),
+          )
+      }
+      for (const lamp of view.path.lanterns ?? []) {
+        if (!visible(lamp.at)) continue
+        const litAt = run.litLanterns.get(lamp)
+        const flash = litAt !== undefined && !reduced ? 1 - clamp((run.age - litAt) / 0.74) : 0
+        ocean.lantern(
+          xAt(lamp.at),
+          yAt(lamp.elevation) - heroHeight * 0.54,
+          size,
+          litAt !== undefined,
+          waterTime(),
+          flash,
+        )
+      }
+    }
     for (const [start, end, tall, piece] of view.path.brambles) {
       if (!visible(start) && !visible(end)) continue
       const at = (start + end) / 2
@@ -476,6 +633,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       const h = tall * vertical
       const x = xAt(at)
       const y = yAt(elevationAt(piece, at))
+      if (underwater()) {
+        ocean.urchins(x, y, w, h)
+        continue
+      }
       const grade = (yAt(elevationAt(piece, end)) - yAt(elevationAt(piece, start))) / w
       const angle = Math.atan(Math.max(-0.67, Math.min(0.67, grade * view.path.direction)))
       ctx.save()
@@ -561,6 +722,50 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       )
         continue
       const zone = view.path.zones[zoneIndexAt(point)].backdrop
+      if (inFactory()) {
+        if (
+          at % 3 === 1 &&
+          !view.path.movingHazards?.some((item) => {
+            const low = item.kind === 'laser' ? item.at : item.from
+            const high = item.kind === 'laser' ? item.at : item.to
+            return point > low - 0.55 && point < high + 0.52
+          })
+        ) {
+          const [base, shade, trim] = factoryPalette(zone)
+          const y = yAt(elevationAt(piece, point)) + size * 0.14
+          factory.gear(
+            xAt(point),
+            y - size * 0.34,
+            size * 0.3,
+            at + (reduced ? 0 : run.age * 0.48),
+            shade,
+            trim,
+          )
+          factory.gear(
+            xAt(point) - size * 0.4,
+            y - size * 0.16,
+            size * 0.22,
+            at - (reduced ? 0 : run.age * 0.62),
+            base,
+            shade,
+          )
+        }
+        continue
+      }
+      if (underwater()) {
+        const nearInlet = view.path.motions?.some(
+          ({ at, end }) => Math.abs(at - point) < 0.42 || Math.abs(end - point) < 0.38,
+        )
+        if (!nearInlet && at > 0)
+          ocean.coral(
+            xAt(point),
+            yAt(elevationAt(piece, point)) + size * 0.18,
+            size * (0.39 + (at % 4) * 0.13),
+            at,
+            waterTime(),
+          )
+        continue
+      }
       const image = ['moon', 'cave', 'magma', 'orbit'].includes(zone)
         ? 'crystal'
         : zone === 'grove' && at % 2
@@ -584,7 +789,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   function hero(x: number, y: number, direction = run.facing, travelAngle?: number) {
     const footing = run.phase === 'oops' ? null : run.footing
     const running = run.phase === 'running'
-    const flying = run.travel?.kind === 'wind' || run.travel?.kind === 'magnet'
+    const ride = run.travel?.kind
+    const bubble = ride === 'bubble' || ride === 'currentUp' || ride === 'currentDown'
+    const rescue = underwater() && run.phase === 'oops'
+    const flying = ride === 'wind' || ride === 'magnet' || bubble || rescue
+    if (ride === 'lift') factory.carriage(x, y, heroHeight, run.travelProgress, reduced)
     if (running && footing && !previousGround) {
       landedAt = run.age
       landingX = run.position
@@ -593,7 +802,9 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     previousGround = !!footing
     if (running) dust(landedAt, xAt(landingX), yAt(landingY))
 
-    if (flying && !reduced) {
+    if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, false)
+    if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.58)
+    if (flying && !bubble && !rescue && !reduced) {
       for (let i = 0; i < 5; i++) {
         const offset = (run.age * 0.87 + i * 0.23) % 1
         const px = x - direction * heroHeight * (0.4 + offset * 1.19)
@@ -619,7 +830,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       time: run.age,
       running: running && run.moving,
       greeting: run.phase === 'finish',
-      airborne: !footing,
+      airborne: !footing && ride !== 'lift',
       flying,
       reduced,
       direction,
@@ -633,6 +844,19 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
             yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
         : undefined,
     })
+    if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, true)
+    else if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.88, true)
+    else if (underwater() && running && !footing && !reduced) {
+      for (let i = 0; i < 3; i++) {
+        const f = (run.age * 1.25 + i / 3) % 1
+        ocean.bubble(
+          x - direction * heroHeight * (0.41 + f * 0.32),
+          y - heroHeight * (0.67 + f * 0.47),
+          heroHeight * 0.041 * (1 - f * 0.48),
+          (1 - f) * 0.72,
+        )
+      }
+    }
 
     if (running && run.pickupGlow > 0) {
       const f = run.pickupGlow / 0.53
@@ -655,6 +879,15 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     if (!effect) return
     const secret = run.path.secrets.find((item) => item.kind === effect.kind)
     if (!secret) return
+
+    if (underwater()) {
+      ocean.reveal(effect.kind, width * 0.56, height * 0.3, width, heroHeight, effect.age, reduced)
+      return
+    }
+    if (inFactory()) {
+      factory.reveal(effect.kind, width * 0.58, height * 0.29, heroHeight, effect.age, reduced)
+      return
+    }
 
     if (effect.kind === 'whale') {
       const fade = smooth(effect.age / 0.39) * smooth((3.05 - effect.age) / 0.63)
@@ -737,7 +970,12 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         r,
       )
     for (const at of run.path.checkpoints.slice(1)) {
-      spark(left + (span * at) / run.path.length, y, r * 1.5, run.checkpoint >= at ? 1 : 0.51)
+      spark(
+        left + (span * at) / run.path.length,
+        y,
+        r * (inFactory() ? 0.87 : 1.5),
+        run.checkpoint >= at ? 1 : 0.51,
+      )
     }
     ctx.beginPath()
     ctx.arc(cursor, y, r * 0.88, 0, Math.PI * 2)
@@ -767,16 +1005,39 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     drawCourseDetails(min, max)
     const finale = view.path.finale
     if (finale) {
+      const groundAt = (at: number) => {
+        const piece = trackAt(at)
+        return yAt(piece ? elevationAt(piece, at) : 0)
+      }
+      if (finale.kind === 'lanternParty' && finale.at >= min - 1 && finale.at <= max + 1) {
+        const at = finale.at + 0.56
+        ocean.beacon(
+          xAt(at),
+          groundAt(at),
+          Math.min(heroHeight * 3.3, width * 0.51),
+          cityLight(),
+          waterTime(),
+        )
+      }
+      if (finale.kind === 'factoryParty' && finale.at >= min - 1 && finale.at <= max + 1) {
+        const at = finale.at + 0.7
+        const awake = run.phase === 'finish' ? factoryWake(run.phaseAge, run.delivered, reduced) : 0
+        factory.finale(
+          xAt(at),
+          groundAt(at),
+          Math.min(heroHeight * 3.65, width * 0.57),
+          awake,
+          reduced ? 0 : run.age,
+          reduced,
+        )
+      }
       drawFinale(finale, {
         width,
         metres,
         heroHeight,
         reduced,
         xAt,
-        groundAt: (at) => {
-          const piece = trackAt(at)
-          return yAt(piece ? elevationAt(piece, at) : 0)
-        },
+        groundAt,
       })
     }
   }
@@ -784,12 +1045,14 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   function drawCrossing(ride: NonNullable<CloudPawsRun['crossing']>) {
     const t = run.travelProgress
     const { from, to } = ride
-    const down = ride.kind === 'pipe' || ride.kind === 'rocket'
+    const current = ride.kind === 'currentDown' || ride.kind === 'currentUp'
+    const down = ride.kind === 'pipe' || ride.kind === 'rocket' || ride.kind === 'currentDown'
     const lowering = ride.kind === 'pipe'
     const drilling = ride.kind === 'drill'
     const start = lowering ? 0.22 : 0.1
     const slide = smooth((t - start) / (0.97 - start))
-    const separation = height * 1.38 * (down ? 1 : -1)
+    const dissolve = reduced && current
+    const separation = dissolve ? 0 : height * 1.38 * (down ? 1 : -1)
     const axis = smooth((t - 0.12) / 0.76)
     const anchor = mix(mix(anchorFor(from.path), anchorFor(to.path), axis), 0.5, manualView)
     const outgoingPipe = lowering
@@ -829,11 +1092,17 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     view = incoming
     drawSkyLayers(blend)
     view = outgoing
+    ctx.save()
+    if (dissolve) ctx.globalAlpha = 1 - slide
     if (slide < 1) scenery()
+    ctx.restore()
     view = incoming
+    ctx.save()
+    if (dissolve) ctx.globalAlpha = slide
     if (slide > 0) scenery()
+    ctx.restore()
 
-    const direction = lowering && t > 0.62 ? to.path.direction : from.path.direction
+    const direction = (lowering || current) && t > 0.62 ? to.path.direction : from.path.direction
     const vehiclePitch = smooth(t / 0.3) * (1 - smooth((t - 0.7) / 0.3))
     const travelAngle = reduced
       ? 0
