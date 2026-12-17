@@ -42,6 +42,51 @@ test('Cloud Paws can start any course from a fresh level picker', async ({ page 
   expect(errors).toEqual([])
 })
 
+test('reopening a Cloud Paws level releases its Phaser resources', async ({ page }) => {
+  await page.goto('./?e2e#/cloud-paws')
+  const client = await page.context().newCDPSession(page)
+  const canvas = page.locator('.cloud-paws-stage canvas')
+  const level = page.getByRole('button', { name: /^Рівень 1\./ })
+  const start = page.getByRole('button', { name: 'Побігли' })
+  const back = page.getByRole('button', { name: 'До вибору рівня' })
+
+  const countListeners = async (expression: string, type: string) => {
+    const { result } = await client.send('Runtime.evaluate', { expression })
+    if (!result.objectId) throw new Error(`Missing event target: ${expression}`)
+    try {
+      const { listeners } = await client.send('DOMDebugger.getEventListeners', {
+        objectId: result.objectId,
+      })
+      return listeners.filter((listener) => listener.type === type).length
+    } finally {
+      await client.send('Runtime.releaseObject', { objectId: result.objectId })
+    }
+  }
+  await expect(level).toBeVisible()
+  const visibilityListeners = await countListeners('document', 'visibilitychange')
+  let canvasesInUse: number | undefined
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await level.click()
+    await expect(start).toBeVisible()
+    const activeCanvases = await page.evaluate(
+      () =>
+        (window as Window & { __cloudPaws: () => { canvasesInUse: number } }).__cloudPaws()
+          .canvasesInUse,
+    )
+    canvasesInUse ??= activeCanvases
+    expect(activeCanvases).toBe(canvasesInUse)
+    await expect
+      .poll(() => countListeners('document.querySelector(".cloud-paws-stage canvas")', 'wheel'))
+      .toBe(1)
+    await back.click()
+    await expect(canvas).toHaveCount(0)
+    // Phaser finishes its destroy at the start of its next animation frame.
+    await expect
+      .poll(() => countListeners('document', 'visibilitychange'))
+      .toBe(visibilityListeners)
+  }
+})
+
 test('Cloud Paws fills the iPad Home Screen app between the edge fades', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel' })

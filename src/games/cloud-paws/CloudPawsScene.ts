@@ -97,6 +97,9 @@ export default class CloudPawsScene extends Phaser.Scene {
       window.removeEventListener('blur', this.clearControls)
       document.removeEventListener('visibilitychange', this.clearControls)
       this.clearControls()
+      // This canvas is created outside Phaser's pool, so release its backing store here.
+      canvas.width = 1
+      canvas.height = 1
       this.textures.remove(texture.key)
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, teardown)
@@ -118,6 +121,7 @@ export default class CloudPawsScene extends Phaser.Scene {
       progress: this.run.travelProgress,
       travel: this.run.travel?.kind,
       avatar: this.run.avatar,
+      canvasesInUse: Phaser.Display.Canvas.CanvasPool.total(),
     })
     host.__cloudPaws = inspect
     return () => {
