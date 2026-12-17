@@ -1,5 +1,6 @@
 import { contains, elevationAt, track } from './course'
 import type { Course, GiftKind, RoutePath, SecretKind, Zone } from './course'
+import { whaleSwimSpeed } from './whaleRide'
 
 type Point = [at: number, elevation: number]
 type Bubble = [from: number, to: number, arc: number]
@@ -64,7 +65,7 @@ function reef(plan: ReefPlan): RoutePath {
 const city = reef({
   id: 'lantern-sea',
   direction: 1,
-  length: 90,
+  length: 102,
   beds: [
     [
       [-4, 0],
@@ -95,41 +96,41 @@ const city = reef({
       [37.6, -0.02],
     ],
     [
-      [40.2, 0.18],
-      [42.3, 0.18],
-      [44.9, 0.03],
+      [52.2, 0.18],
+      [54.3, 0.18],
+      [56.9, 0.03],
     ],
     [
-      [45.25, 0.03],
-      [48.4, -0.13],
-      [50.15, -0.13],
-      [54, 0.04],
+      [57.25, 0.03],
+      [60.4, -0.13],
+      [62.15, -0.13],
+      [66, 0.04],
     ],
     [
-      [54.4, 0.04],
-      [57.4, 0.01],
-      [60.9, -0.13],
-      [63.3, -0.13],
+      [66.4, 0.04],
+      [69.4, 0.01],
+      [72.9, -0.13],
+      [75.3, -0.13],
     ],
     [
-      [66.7, -0.36],
-      [68.7, -0.33],
-      [71.8, -0.39],
+      [78.7, -0.36],
+      [80.7, -0.33],
+      [83.8, -0.39],
     ],
     [
-      [72.2, -0.38],
-      [75.1, -0.19],
-      [78.7, -0.22],
+      [84.2, -0.38],
+      [87.1, -0.19],
+      [90.7, -0.22],
     ],
     [
-      [79.15, -0.2],
-      [82.4, 0],
-      [85.4, 0.07],
+      [91.15, -0.2],
+      [94.4, 0],
+      [97.4, 0.07],
     ],
     [
-      [85.79, 0.07],
-      [88.2, 0.13],
-      [94, 0.13],
+      [97.79, 0.07],
+      [100.2, 0.13],
+      [106, 0.13],
     ],
   ],
   zones: [
@@ -141,23 +142,23 @@ const city = reef({
       line: 'Стежка крізь зарості',
       movement: { walkSpeed: 1.08 },
     },
-    { at: 52, backdrop: 'lagoon', turf: 'blue', line: 'Коралові тераси' },
+    { at: 64, backdrop: 'lagoon', turf: 'blue', line: 'Коралові тераси' },
     {
-      at: 65.8,
+      at: 77.8,
       backdrop: 'lanternCity',
       turf: 'plum',
       line: 'Місто сплячих ліхтариків',
       movement: { walkSpeed: 1.06 },
     },
   ],
-  checkpoints: [0, 14.9, 24.9, 35.2, 46.1, 59.4, 67.7, 76, 86.6],
-  hazards: [26.95, 33.45, 47.02, 51.55, 56.38, 69.43, 75.01, 82.18],
+  checkpoints: [0, 14.9, 24.9, 35.2, 58.1, 69.55, 79.7, 88, 98.6],
+  hazards: [26.95, 33.45, 59.02, 63.55, 68.38, 81.43, 87.01, 94.18],
   bubbles: [
     [10.75, 14.55, 0.29],
-    [36.98, 40.85, 0.24],
-    [62.72, 67.2, 0.32],
+    [36.98, 52.85, 0.24],
+    [74.72, 79.2, 0.32],
   ],
-  lamps: [3.42, 24.15, 41.62, 61.74, 77.37, 88.17],
+  lamps: [3.42, 24.15, 53.62, 73.74, 89.37, 100.17],
   treats: [
     [1.12, 'apple'],
     [8.63, 'cookie'],
@@ -165,19 +166,53 @@ const city = reef({
     [21.63, 'apple'],
     [29.5, 'berries'],
     [34.52, 'cookie'],
-    [43.93, 'apple'],
-    [46.67, 'berries'],
-    [51.04, 'cookie'],
-    [58.2, 'apple'],
-    [60.82, 'berries'],
-    [68.37, 'cookie'],
-    [75.68, 'apple'],
-    [82.67, 'cookie'],
-    [87.72, 'berries'],
+    [55.93, 'apple'],
+    [58.67, 'berries'],
+    [63.04, 'cookie'],
+    [70.2, 'apple'],
+    [72.82, 'berries'],
+    [80.37, 'cookie'],
+    [87.68, 'apple'],
+    [94.67, 'cookie'],
+    [99.72, 'berries'],
   ],
   secrets: [[20.42, 'shoal', 'Між коралами затанцювала зграйка рибок!']],
-  finale: { at: 91, kind: 'lanternParty' },
+  finale: { at: 103, kind: 'lanternParty' },
 })
+
+const seaFloor = (at: number) =>
+  elevationAt(
+    city.surface.find((bed) => contains(bed, at))!,
+    at,
+  )
+const whaleChannel = city.motions![1]
+city.motions![1] = {
+  ...whaleChannel,
+  kind: 'whale',
+  duration: (whaleChannel.end - whaleChannel.at) / whaleSwimSpeed,
+  arc: 1.18,
+}
+
+city.seaLife = {
+  corals: [
+    [1.6, 6.15],
+    [7.25, 10.1],
+    [23.4, 26.5],
+    [27.5, 30.75],
+    [64.3, 65.9],
+    [66.65, 67.9],
+    [68.95, 70.25],
+    [73.55, 75.05],
+    [79.1, 81.1],
+    [84.5, 86.7],
+  ].flatMap(([start, end]) =>
+    Array.from({ length: Math.floor((end - start) / 0.56) + 1 }, (_, index) => {
+      const at = start + index * 0.56
+      return { at, y: seaFloor(at) }
+    }),
+  ),
+  turtle: { home: 35.64, homeY: seaFloor(35.64) },
+}
 
 const jellyGarden = reef({
   id: 'jelly-garden',
@@ -400,6 +435,6 @@ export const lanternSea: Course = {
   path: city,
   adventures: [
     { at: 16.2, rejoin: 19.5, kind: 'jelly', path: jellyGarden },
-    { at: 48.4, rejoin: 50.15, kind: 'wreck', path: shipwreck },
+    { at: 60.4, rejoin: 62.15, kind: 'wreck', path: shipwreck },
   ],
 }

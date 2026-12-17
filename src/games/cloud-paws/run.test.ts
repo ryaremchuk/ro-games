@@ -205,38 +205,48 @@ describe('Cloud Paws', () => {
   })
 
   it.each([
-    { held: false, extraRise: 0.106 },
-    { held: true, extraRise: 0.39 },
-  ])('allows one extra jump during ascent with held=$held', ({ held, extraRise }) => {
-    const floor = track('flat', 'ground', [
-      [0, 0],
-      [5, 0],
-    ])
-    const movement = new CloudPawsMovement()
-    const delta = 1 / 120
-    const advance = () => movement.followTerrain(delta, [floor], undefined)
-    movement.placeOn(0, 0, floor)
-    expect(movement.requestJump(undefined, false)).toBe(true)
-    for (let i = 0; i < 18; i++) advance()
+    { phase: 'ascent', frames: 18, held: false, extraRise: 0.106 },
+    { phase: 'ascent', frames: 18, held: true, extraRise: 0.39 },
+    { phase: 'descent', frames: 66, held: false, extraRise: 0.106 },
+    { phase: 'descent', frames: 66, held: true, extraRise: 0.39 },
+  ])(
+    'allows one extra jump during $phase with held=$held',
+    ({ phase, frames, held, extraRise }) => {
+      const floor = track('flat', 'ground', [
+        [0, 0],
+        [5, 0],
+      ])
+      const movement = new CloudPawsMovement()
+      const delta = 1 / 120
+      const advance = () => movement.followTerrain(delta, [floor], undefined)
+      movement.placeOn(0, 0, floor)
+      expect(movement.requestJump(undefined, false)).toBe(true)
+      for (let i = 0; i < frames; i++) advance()
 
-    const boostAt = movement.altitude
-    expect(movement.requestJump(undefined, held)).toBe(true)
-    expect(movement.altitude).toBe(boostAt)
-    advance()
-    expect(movement.altitude).toBeGreaterThan(boostAt)
-    expect(movement.requestJump(undefined, true)).toBe(false)
-
-    let peak = movement.altitude
-    for (let i = 0; i < 240 && !movement.footing; i++) {
+      const previous = movement.altitude
       advance()
-      peak = Math.max(peak, movement.altitude)
-    }
-    expect(peak - boostAt).toBeCloseTo(extraRise, 2)
-    expect(movement.footing).toBe(floor)
-    expect(movement.requestJump(undefined, false)).toBe(true)
-    advance()
-    expect(movement.requestJump(undefined, false)).toBe(true)
-  })
+      const boostAt = movement.altitude
+      expect(movement.footing).toBeNull()
+      if (phase === 'descent') expect(boostAt).toBeLessThan(previous)
+      else expect(boostAt).toBeGreaterThan(previous)
+      expect(movement.requestJump(undefined, held)).toBe(true)
+      expect(movement.altitude).toBe(boostAt)
+      advance()
+      expect(movement.altitude).toBeGreaterThan(boostAt)
+      expect(movement.requestJump(undefined, true)).toBe(false)
+
+      let peak = movement.altitude
+      for (let i = 0; i < 240 && !movement.footing; i++) {
+        advance()
+        peak = Math.max(peak, movement.altitude)
+      }
+      expect(peak - boostAt).toBeCloseTo(extraRise, 2)
+      expect(movement.footing).toBe(floor)
+      expect(movement.requestJump(undefined, false)).toBe(true)
+      advance()
+      expect(movement.requestJump(undefined, false)).toBe(true)
+    },
+  )
 
   it('clears the first uphill bramble with a brief hold', () => {
     const run = new CloudPawsRun(sleepingIsland)
@@ -265,8 +275,10 @@ describe('Cloud Paws', () => {
       return movement.finishStep(delta, undefined, true)
     }
     for (let i = 0; i < 90 && movement.altitude < 0.22; i++) advance()
-    for (let i = 0; i < 180 && movement.altitude > 0.06; i++) advance()
+    expect(movement.requestJump(undefined, true)).toBe(true)
+    for (let i = 0; i < 300 && movement.altitude > 0.06; i++) advance()
     expect(movement.footing).toBeNull()
+    expect(movement.altitude).toBeLessThanOrEqual(0.06)
     expect(movement.requestJump(undefined, true)).toBe(false)
     movement.releaseJump()
     let jumped = false
@@ -474,7 +486,7 @@ describe('Cloud Paws', () => {
     const straight = play(surface, false)
     expect(surface.phase).toBe('finish')
     expect(surface.adventuresFinished.size).toBe(0)
-    expect(straight.timings.surface).toBeGreaterThan(55)
+    expect(straight.timings.surface).toBeGreaterThan(54)
     expect(surface.secrets).toContain('snail')
 
     const scenic = new CloudPawsRun(sleepingIsland)

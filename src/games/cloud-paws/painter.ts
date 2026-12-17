@@ -8,6 +8,8 @@ import { INFLATE_SECONDS } from './run'
 import { createFinale } from './finale'
 import { forks } from './forks'
 import { createOcean, oceanColors } from './ocean'
+import { createSeaCreatures } from './seaCreatures'
+import { whaleBank, whaleSplash, whaleSurface } from './whaleRide'
 import { createFactory, factoryPalette, factoryWake } from './factory'
 import type { CloudPawsRun } from './run'
 
@@ -34,6 +36,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   const drawHero = createAvatar(ctx, drawing)
   const drawFinale = createFinale(ctx, run, drawing)
   const ocean = createOcean(ctx, drawing)
+  const sea = createSeaCreatures(ctx, drawing, art)
   const factory = createFactory(ctx, drawing)
   const secrets = [course.path, ...course.adventures.map((item) => item.path)].flatMap(
     (path) => path.secrets,
@@ -129,6 +132,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       )
     if (underwater()) {
       ocean.water(width, height, waterTime(), view.position, cityLight())
+      if (run.travel?.kind === 'whale' && run.path === view.path) {
+        const progress = run.travelProgress
+        const reveal = smooth((progress - 0.42) / 0.12) * smooth((0.86 - progress) / 0.12)
+        sea.surface(width, height, yAt(whaleSurface), waterTime(), reveal)
+      }
       ctx.restore()
       return
     }
@@ -518,9 +526,12 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       sprite('crystal', xAt(crystals), y, size * 1.8, size * 1.36)
     }
     const motions = path.motions ?? []
-    const entrances = run.mode === 'manual' ? motions.concat(motions.map(reverseMotion)) : motions
+    const entrances =
+      run.mode === 'manual'
+        ? motions.concat(motions.filter(({ forwardOnly }) => !forwardOnly).map(reverseMotion))
+        : motions
     for (const motion of entrances) {
-      if (!visible(motion.at)) continue
+      if (!visible(motion.at) || motion.kind === 'whale') continue
       const x = xAt(motion.at)
       const y = yAt(elevationAt(motion.from, motion.at))
       if (motion.kind === 'lift') {
@@ -793,7 +804,28 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const bubble = ride === 'bubble' || ride === 'currentUp' || ride === 'currentDown'
     const rescue = underwater() && run.phase === 'oops'
     const flying = ride === 'wind' || ride === 'magnet' || bubble || rescue
+    const whaleRide = ride === 'whale' ? run.travel : null
+    const whaleFacing = whaleRide && whaleRide.to.at < whaleRide.from.at ? -1 : 1
+    const deckBank = whaleRide && !reduced ? whaleBank(run.travelProgress, whaleFacing) : 0
     if (ride === 'lift') factory.carriage(x, y, heroHeight, run.travelProgress, reduced)
+    if (whaleRide) {
+      const t = run.travelProgress
+      const scale = Math.min(heroHeight * 1.8, width * 0.25)
+      if (!reduced) {
+        sea.whaleSchool(x, y, scale, whaleFacing, t)
+        sea.splash(x, yAt(whaleSurface), scale, (t - 0.51) / 0.16)
+        sea.splash(x, yAt(whaleSurface), scale, (t - whaleSplash) / 0.17)
+      }
+      sea.whale(
+        x,
+        y,
+        scale,
+        whaleFacing,
+        waterTime(),
+        smooth((t - 0.55) / 0.09) * smooth((0.78 - t) / 0.12),
+        deckBank,
+      )
+    }
     if (running && footing && !previousGround) {
       landedAt = run.age
       landingX = run.position
@@ -802,6 +834,34 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     previousGround = !!footing
     if (running) dust(landedAt, xAt(landingX), yAt(landingY))
 
+    const turtle = run.seaLife?.follower
+    if (turtle) {
+      const crossing = run.crossing
+      const turn = crossing
+        ? mix(
+            crossing.from.path.direction,
+            crossing.to.path.direction,
+            smooth((run.travelProgress - 0.48) / 0.28),
+          )
+        : turtle.facing
+      const gap = heroHeight * 0.77
+      const lag = (turtle.at - run.position) * metres * run.path.direction
+      const offset = crossing
+        ? -heroHeight * 0.6 * turn
+        : whaleRide
+          ? -heroHeight * 0.64 * whaleFacing
+          : Math.max(-gap, Math.min(gap, lag))
+      const lift = (run.altitude - turtle.y) * vertical
+      const bob = Math.max(-heroHeight * 0.42, Math.min(heroHeight * 0.32, lift))
+      sea.turtle(
+        x + offset,
+        y + (whaleRide ? Math.tan(deckBank) * offset : crossing ? -heroHeight * 0.05 : bob),
+        heroHeight * 0.62,
+        whaleRide ? whaleFacing : crossing ? direction : turtle.facing,
+        waterTime(),
+        !footing && !whaleRide,
+      )
+    }
     if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, false)
     if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.58)
     if (flying && !bubble && !rescue && !reduced) {
@@ -830,19 +890,21 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       time: run.age,
       running: running && run.moving,
       greeting: run.phase === 'finish',
-      airborne: !footing && ride !== 'lift',
+      airborne: !footing && ride !== 'lift' && ride !== 'whale',
       flying,
       reduced,
-      direction,
+      direction: whaleRide ? whaleFacing : direction,
       form: run.avatar,
       rideProgress: run.travelProgress,
       travelAngle,
       inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
       landing: clamp(1 - (run.age - landedAt) / 0.16),
-      floorAt: footing
-        ? (offset) =>
-            yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
-        : undefined,
+      floorAt: whaleRide
+        ? (offset) => y + Math.tan(deckBank) * offset
+        : footing
+          ? (offset) =>
+              yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
+          : undefined,
     })
     if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, true)
     else if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.88, true)
@@ -991,6 +1053,62 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     }
   }
 
+  function seaScenery(min: number, max: number) {
+    const scene = view.path.seaLife
+    if (!scene || !run.seaLife) return
+    const time = waterTime()
+    scene.corals.forEach(({ at, y }, i) => {
+      if (at >= min && at <= max)
+        sea.reefGlow(
+          xAt(at),
+          yAt(y) - 1,
+          size * (0.57 + (i % 3) * 0.13),
+          run.seaLife!.coralLight(at, run.age),
+          i,
+          time,
+        )
+    })
+
+    const whale = view.path.motions?.find(({ kind }) => kind === 'whale')
+    if (whale && run.travel?.kind !== 'whale') {
+      const dock = view.position < (whale.at + whale.end) / 2 ? whale : reverseMotion(whale)
+      if (dock.at >= min - 1 && dock.at <= max + 1) {
+        sea.whale(
+          xAt(dock.at),
+          yAt(elevationAt(dock.from, dock.at)),
+          Math.min(heroHeight * 1.8, width * 0.25),
+          dock.end > dock.at ? 1 : -1,
+          time,
+          0,
+        )
+      }
+    }
+    const { home, homeY } = scene.turtle
+    if (home >= min - 2 && home <= max + 2) {
+      const reunited = run.seaLife.reunitedAt
+      const party = reunited === null ? 0 : smooth((run.age - reunited) / 3.1)
+      const swim = reunited !== null && party < 1
+      for (let i = 0; i < 2; i++) {
+        const x = xAt(home + i * 0.44 + party * 1.35)
+        const y = yAt(
+          homeY +
+            (reduced
+              ? 0.17 * party
+              : Math.sin(party * Math.PI) * (0.45 + i * 0.095) + 0.17 * party),
+        )
+        sea.turtle(
+          x,
+          y,
+          heroHeight * [0.93, 0.77][i],
+          reunited === null ? -1 : 1,
+          time + (reduced ? 0 : i * 0.45),
+          swim,
+        )
+        if (swim) ocean.bubble(x - size * 0.34, y - size * 0.3, size * 0.125, 0.72)
+      }
+    }
+  }
+
   function scenery() {
     const min = view.position - (width * 0.93) / metres
     const max = view.position + (width * 1.23) / metres
@@ -1002,6 +1120,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     for (const tile of connectors) connector(tile)
     dressTerrain(min, max)
     drawLandmarks(min, max)
+    seaScenery(min, max)
     drawCourseDetails(min, max)
     const finale = view.path.finale
     if (finale) {
@@ -1138,6 +1257,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const delta = run.age - frameAge
     frameAge = run.age
     const manualTarget = run.mode === 'manual' ? 1 : 0
+    const whaleProgress = run.travel?.kind === 'whale' ? run.travelProgress : 0
+    const whaleZoom = smooth(whaleProgress / 0.18) * smooth((1 - whaleProgress) / 0.19)
+    const diveFocus = smooth((whaleProgress - 0.12) / 0.14) * smooth((0.51 - whaleProgress) / 0.14)
+    metres *= mix(1, 0.57, whaleZoom)
+    vertical *= mix(1, 0.66, whaleZoom)
     manualView = reduced ? manualTarget : mix(manualView, manualTarget, 1 - Math.exp(-delta * 7))
     if (cameraPath !== run.path || ride || run.phase === 'oops' || reduced) {
       cameraPath = run.path
@@ -1149,11 +1273,14 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     if (ride) {
       drawCrossing(ride)
     } else {
-      const anchor = mix(anchorFor(run.path), 0.5, manualView)
+      const anchor = mix(mix(anchorFor(run.path), 0.5, manualView), 0.43, whaleZoom)
       view = {
         path: run.path,
         position: cameraX,
-        camera: run.cameraY,
+        camera:
+          run.cameraY -
+          0.31 * diveFocus +
+          whaleZoom * 0.065 * smooth((whaleProgress - 0.44) / 0.17),
         anchor: run.phase === 'finish' ? mix(anchor, 0.27, smooth(run.phaseAge / 0.9)) : anchor,
         shift: 0,
       }
@@ -1170,7 +1297,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         hero(x, y)
       }
     }
+    ctx.save()
+    ctx.globalAlpha *= 1 - whaleZoom * 0.78
     progress()
+    ctx.restore()
   }
 
   return (nextWidth: number, nextHeight: number, reducedMotion: boolean, topInset: number) => {

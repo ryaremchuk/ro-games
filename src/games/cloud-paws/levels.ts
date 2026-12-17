@@ -4,9 +4,11 @@ import { sleepingIsland } from './sleepingIsland'
 import { lanternSea } from './lanternSea'
 import { paperCourse } from './paperCourse'
 import { factoryCourse } from './factoryCourse'
+import { drummerCourse } from './drummer'
 import seaCover from './art/lantern-sea-cover.webp'
 import paperCover from './art/paper-cover.webp'
 import factoryCover from './art/factory-cover.webp'
+import drummerCover from './art/bell-robot.webp'
 import type { Course } from './course'
 
 export const GAME_ID = 'cloud-paws'
@@ -23,14 +25,15 @@ export const levels: readonly Level[] = [
   { number: 2, title: 'Море загублених ліхтариків', cover: seaCover, course: lanternSea },
   { number: 3, title: 'Альбом, що ожив', cover: paperCover, course: paperCourse },
   { number: 4, title: 'Фабрика великих роботів', cover: factoryCover, course: factoryCourse },
+  { number: 5, title: 'Робот-дзвін', cover: drummerCover, course: drummerCourse },
 ]
 
 export const subscribeLevels = (change: () => void) => subscribeProgress(GAME_ID, change)
 
 export function completedLevelMask(): number {
   const { data, stars } = loadProgress(GAME_ID)
-  // Older saves awarded stars in level order.
-  return data.completedLevelMask ?? (1 << Math.min(stars, levels.length)) - 1
+  // Saves from before explicit completion tracking cannot include the drummer.
+  return data.completedLevelMask ?? (1 << Math.min(stars, 4)) - 1
 }
 
 const levelBit = (level: Level) => 1 << (level.number - 1)

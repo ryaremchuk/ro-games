@@ -36,13 +36,17 @@ interface AvatarPose extends HeroPose {
 }
 
 const feltRig = { sole: 'foot', paw: 'paw', wing: 'wing' } as const
-const costumes: Record<Outfit, RigSkin> = {
+const costumes: Record<Exclude<Outfit, 'ninja'>, RigSkin> = {
   everyday: { ...feltRig, torso: 'body', cadence: 1 },
   astronaut: { ...feltRig, torso: 'astronaut', cadence: 0.91 },
   miner: { ...feltRig, torso: 'miner', cadence: 1.04 },
 }
 
-export const costumeArt = (outfit: Outfit): ArtKey => costumes[outfit].torso
+function skin(outfit: Outfit): RigSkin {
+  return costumes[outfit === 'ninja' ? 'everyday' : outfit]
+}
+
+export const costumeArt = (outfit: Outfit): ArtKey => skin(outfit).torso
 
 function key(form: AvatarForm): string {
   return form.kind === 'runner' ? form.outfit : form.kind
@@ -76,7 +80,7 @@ export function createAvatar(
           feet: 0,
           floorAt: floorAt ? (offset) => floorAt(offset * pose.direction) - pose.feet : undefined,
         },
-        costumes[form.outfit],
+        skin(form.outfit),
       )
     } else if (form.kind === 'balloon') {
       const sway = pose.reduced ? 0 : Math.sin(pose.time * 4.2)

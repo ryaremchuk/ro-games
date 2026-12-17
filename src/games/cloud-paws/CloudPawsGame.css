@@ -16,11 +16,21 @@
 }
 
 .cloud-paws-level-grid {
-  --tile-size: min(39vw, max(60px, calc((100dvh - var(--cloud-paws-safe-top) - 110px) / 2)), 216px);
+  --tile-size: min(39vw, calc((100dvh - var(--cloud-paws-safe-top) - 126px) / 3), 216px);
+  --tile-gap: clamp(9px, 2vmin, 21px);
   z-index: 1;
-  display: grid;
-  grid-template-columns: repeat(2, var(--tile-size));
-  gap: clamp(9px, 2vmin, 21px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--tile-gap);
+  width: calc(2 * var(--tile-size) + var(--tile-gap));
+}
+
+@media (orientation: landscape) {
+  .cloud-paws-level-grid {
+    --tile-size: min(27vw, calc((100dvh - var(--cloud-paws-safe-top) - 104px) / 2), 216px);
+    width: calc(3 * var(--tile-size) + 2 * var(--tile-gap));
+  }
 }
 
 .cloud-paws-cloud {
@@ -47,7 +57,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 100%;
+  width: var(--tile-size);
   aspect-ratio: 1;
   overflow: hidden;
   isolation: isolate;
@@ -76,6 +86,18 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.cloud-paws-tile[data-encounter='drummer'] {
+  background: radial-gradient(ellipse at 45% 24%, #c08a78, #624255 80%);
+}
+
+.cloud-paws-tile[data-encounter='drummer'] .cloud-paws-tile-art {
+  position: absolute;
+  inset: 8% 12% 12%;
+  width: 76%;
+  height: 80%;
+  object-fit: contain;
 }
 
 .cloud-paws-number {
@@ -390,6 +412,36 @@
 
 .cloud-paws-fork-adventure {
   background: radial-gradient(ellipse at 30% 20%, #e7f5ee, #95c0b4);
+}
+
+.cloud-paws-ninja-icon {
+  position: relative;
+  width: 54%;
+  height: 56%;
+  border-radius: 49% 49% 42% 42%;
+  background: #34313a;
+  box-shadow: inset 0 2px #5b5361;
+}
+
+.cloud-paws-ninja-icon::before,
+.cloud-paws-ninja-icon::after {
+  position: absolute;
+  content: '';
+}
+
+.cloud-paws-ninja-icon::before {
+  inset: 30% 13% 37%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 48%, #49343d 0 8%, transparent 10%),
+    radial-gradient(circle at 66% 48%, #49343d 0 8%, transparent 10%), #f4c48b;
+}
+
+.cloud-paws-ninja-icon::after {
+  inset: 77% 8% 5% -22%;
+  border-radius: 55% 28% 42% 64%;
+  transform: rotate(-9deg);
+  background: #4a8580;
 }
 
 @keyframes cloud-paws-drift {

@@ -12,7 +12,7 @@ export type SecretKind =
   | 'paperStars'
   | 'factoryBot'
   | 'factoryGears'
-export type Outfit = 'everyday' | 'astronaut' | 'miner'
+export type Outfit = 'everyday' | 'astronaut' | 'miner' | 'ninja'
 export type Backdrop =
   | 'meadow'
   | 'sky'
@@ -28,6 +28,7 @@ export type Backdrop =
   | 'paper'
   | 'assemblyHall'
   | 'testingHall'
+  | 'bellHall'
   | 'liftTower'
   | 'dispatchHall'
 export type TerrainColor = 'grass' | 'honey' | 'blue' | 'plum'
@@ -62,17 +63,38 @@ export interface Zone {
   movement?: Partial<MovementProfile>
 }
 
-export interface Motion {
+type SlideSegment = readonly [Point, Point, Point]
+
+export type Motion = {
   at: number
   from: Track
   end: number
   to: Track
   duration: number
   arc: number
-  kind: 'magnet' | 'drop' | 'geyser' | 'bubble' | 'fold' | 'lift' | 'wallHop'
-}
+  forwardOnly?: true
+} & (
+  | {
+      kind:
+        | 'magnet'
+        | 'drop'
+        | 'geyser'
+        | 'bubble'
+        | 'fold'
+        | 'lift'
+        | 'wallHop'
+        | 'parachute'
+        | 'whale'
+    }
+  | { kind: 'paperSlide'; forwardOnly: true; curve: readonly [SlideSegment, ...SlideSegment[]] }
+)
+
+export type PaperSlide = Extract<Motion, { kind: 'paperSlide' }>
+
+export type WallClimb = (Motion & { kind: 'wallHop' })[]
 
 export function reverseMotion(motion: Motion): Motion {
+  if (motion.kind === 'paperSlide') return motion
   return {
     ...motion,
     at: motion.end,
@@ -93,6 +115,18 @@ export interface Finale {
   kind: 'party' | 'observatory' | 'workshop' | 'lanternParty' | 'paperParty' | 'factoryParty'
 }
 
+export interface MouseSpawn {
+  at: number
+  track: Track
+  speed: number
+}
+
+export interface BirdPatrol {
+  left: number
+  right: number
+  height: number
+}
+
 export interface RoutePath {
   id: string
   theme?: 'ocean' | 'paper' | 'factory'
@@ -106,10 +140,17 @@ export interface RoutePath {
   secrets: Secret[]
   gifts: Gift[]
   lanterns?: Lantern[]
+  seaLife?: {
+    corals: readonly { at: number; y: number }[]
+    turtle: { home: number; homeY: number }
+  }
   movingHazards?: MovingHazard[]
+  mice?: readonly MouseSpawn[]
+  birdPatrols?: readonly BirdPatrol[]
   spring?: { at: number; track: Track; power: number; backwards?: true }[]
   motions?: Motion[]
-  wallClimb?: (Motion & { kind: 'wallHop' })[]
+  wallClimbs?: WallClimb[]
+  ninjaBonus?: { climb: WallClimb; glide: Motion & { kind: 'parachute' } }
   outfit?: { at: number; wear: Outfit; message: string }
   connectors?: TrackConnector[]
   finale?: Finale
@@ -147,6 +188,7 @@ export interface Course {
   length: number
   path: RoutePath
   adventures: Adventure[]
+  encounter?: 'drummer'
 }
 
 export function track(

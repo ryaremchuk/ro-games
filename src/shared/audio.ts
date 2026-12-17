@@ -29,6 +29,7 @@ export function playTone(
   durationMs = 120,
   type: OscillatorType = 'sine',
   gain = 0.12,
+  delayMs = 0,
 ): void {
   const ctx = getAudioContext()
   if (ctx.state !== 'running') return
@@ -40,10 +41,10 @@ export function playTone(
   oscillator.connect(envelope)
   envelope.connect(ctx.destination)
 
-  const now = ctx.currentTime
-  const end = now + durationMs / 1000
-  envelope.gain.setValueAtTime(gain, now)
+  const start = ctx.currentTime + delayMs / 1000
+  const end = start + durationMs / 1000
+  envelope.gain.setValueAtTime(gain, start)
   envelope.gain.exponentialRampToValueAtTime(0.0001, end)
-  oscillator.start(now)
+  oscillator.start(start)
   oscillator.stop(end)
 }

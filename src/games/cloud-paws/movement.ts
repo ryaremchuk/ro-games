@@ -52,16 +52,11 @@ export class CloudPawsMovement {
   strideDistance = 0
   private verticalSpeed = 0
   private airProfile = jumpProfiles.spring
-  private lastGround = 0
   private directionAge = 0
   private edgeGrace = 0
   private jumpBuffer: { remaining: number; held: boolean } | null = null
   private heldJump: HeldJump | null = null
   private airJumpAvailable = false
-
-  get fell(): boolean {
-    return this.altitude < this.lastGround - 0.48
-  }
 
   beginFrame(): void {
     this.moving = false
@@ -112,7 +107,6 @@ export class CloudPawsMovement {
     this.setPose(position, altitude)
     this.footing = footing
     this.facing = facing
-    this.lastGround = altitude
   }
 
   detach(): void {
@@ -131,8 +125,7 @@ export class CloudPawsMovement {
 
   requestJump(profile: MovementProfileOverride, held: boolean): boolean {
     const fromGround = this.footing !== null || this.edgeGrace > 0
-    const fromAir = this.airJumpAvailable && this.verticalSpeed > 0
-    if (!fromGround && !fromAir) {
+    if (!fromGround && !this.airJumpAvailable) {
       this.jumpBuffer = { remaining: controls.jumpBuffer, held }
       return false
     }
@@ -220,7 +213,6 @@ export class CloudPawsMovement {
     }
     if (this.footing) {
       this.altitude = elevationAt(this.footing, at)
-      this.lastGround = this.altitude
       return
     }
 
@@ -248,7 +240,6 @@ export class CloudPawsMovement {
     }
     if (landing) {
       this.altitude = landingHeight
-      this.lastGround = landingHeight
       this.verticalSpeed = 0
       this.airProfile = jumpProfiles.spring
       this.heldJump = null

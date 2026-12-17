@@ -10,6 +10,7 @@ import CloudPawsScene from './CloudPawsScene'
 import ManualControls from './ManualControls'
 import { artUrls } from './art'
 import type { Course } from './course'
+import { arena, bellVictory } from './drummer'
 import { forks } from './forks'
 import { completedLevelMask, isComplete, levels, recordCompletion, subscribeLevels } from './levels'
 import type { Level } from './levels'
@@ -29,6 +30,10 @@ const sounds: Partial<Record<RunSignal, [number, number]>> = {
   choice: [526, 150],
   outfit: [714, 162],
   lantern: [1174.66, 420],
+  drummerCue: [235, 110],
+  drummerHeavyCue: [152, 260],
+  drummerOpen: [684, 210],
+  drummerHit: [852, 220],
 }
 
 const initialAnnouncement = 'Торкнися поля, щоб побігти й стрибати.'
@@ -48,13 +53,16 @@ function Stage({
   onBack: () => void
   onReplay: () => void
 }) {
+  const isDrummer = course.encounter === 'drummer'
   const [ready, setReady] = useState(false)
   const [announcement, setAnnouncement] = useState(
-    mode === 'manual'
-      ? 'Тримай стрілку, щоб бігти. Окрема кнопка — для стрибка.'
-      : initialAnnouncement,
+    isDrummer
+      ? 'Перестрибуй хвилі. Коли рука опуститься, стрибни на кнопку, що світиться.'
+      : mode === 'manual'
+        ? 'Тримай стрілку, щоб бігти. Окрема кнопка — для стрибка.'
+        : initialAnnouncement,
   )
-  const [view, setView] = useState({ phase: 'ready', count: 0, giving: false })
+  const [view, setView] = useState({ phase: 'ready', count: 0, giving: false, hits: 0 })
   const [run] = useState(() => new CloudPawsRun(course, receive, mode))
   const [config] = useState<Omit<Phaser.Types.Core.GameConfig, 'parent'>>(() => {
     const size = viewportSize()
@@ -75,19 +83,54 @@ function Stage({
   function receive(event: RunEvent) {
     if (event.announcement) setAnnouncement(event.announcement)
     if (event.signal !== 'jump') {
-      setView({ phase: run.phase, count: run.bag.length, giving: !!run.giftFlight })
+      setView({
+        phase: run.phase,
+        count: run.bag.length,
+        giving: !!run.giftFlight,
+        hits: run.drummer?.hits ?? 0,
+      })
     }
     if (event.signal === 'finish') onComplete()
     const sound = sounds[event.signal]
     if (sound) playTone(...sound, 'sine', 0.095)
     if (event.signal === 'lantern') playTone(1567.98, 620, 'sine', 0.045)
+    if (event.signal === 'whaleBreach') {
+      for (const [index, note] of [392, 523.25, 659.25, 783.99].entries()) {
+        playTone(note, 510, 'sine', 0.052, index * 92)
+      }
+    }
+    if (event.signal === 'whaleSplash') playTone(207.65, 360, 'sine', 0.055)
     if (event.signal === 'finish' && course.path.theme === 'ocean') {
       playTone(659.25, 610, 'sine', 0.07)
       playTone(783.99, 840, 'sine', 0.05)
     }
-    if (event.signal === 'finish' && course.path.theme === 'factory') {
+    if (event.signal === 'drummerStomp') {
+      playTone(92, 215, 'triangle', 0.17)
+      playTone(138, 110, 'sine', 0.085)
+    }
+    if (event.signal === 'drummerHeavyStomp') {
+      playTone(72, 340, 'triangle', 0.2)
+      playTone(108, 195, 'sine', 0.11, 38)
+    }
+    if (event.signal === 'drummerHit') {
+      playTone(run.drummer?.hits === 1 ? 294 : 220, 280, 'triangle', 0.11)
+      playTone(392, 160, 'sine', 0.055, 45)
+    }
+    if (event.signal === 'finish' && isDrummer) {
+      playTone(784, 135, 'sine', 0.08)
+      playTone(92, 320, 'triangle', 0.17, bellVictory.drop * 1000)
+      playTone(263, 220, 'triangle', 0.085, bellVictory.drop * 1000)
+      playTone(1046.5, 330, 'sine', 0.075, bellVictory.release * 1000)
+    } else if (event.signal === 'finish' && course.path.theme === 'factory') {
       playTone(392, 610, 'triangle', 0.045)
       playTone(587.33, 830, 'sine', 0.065)
+    }
+    if (event.signal === 'drummerRescue') {
+      for (const [index, note] of [523.25, 659.25, 783.99, 1046.5].entries()) {
+        playTone(note, 480, 'triangle', 0.083, index * 100)
+      }
+      playTone(392, 680, 'sine', 0.085, 320)
+      playTone(1318.5, 680, 'sine', 0.048, 490)
     }
   }
 
@@ -96,8 +139,9 @@ function Stage({
   const travelling = view.phase === 'travel'
   const climbing = view.phase === 'climb' || (travelling && run.travel?.kind === 'wallHop')
   const atStartOrFlag = view.phase === 'ready' || view.phase === 'restart'
-  const waiting = !manual && atStartOrFlag
-  const canChangeMode = atStartOrFlag || view.phase === 'running'
+  const waiting = (isDrummer || !manual) && atStartOrFlag
+  const canChangeMode =
+    atStartOrFlag || view.phase === 'running' || view.phase === 'climb' || run.ninjaChoice
   const showControls =
     manual && !climbing && (atStartOrFlag || view.phase === 'running' || travelling)
   return (
@@ -139,7 +183,16 @@ function Stage({
           </span>
         </button>
       )}
-      {ready && (
+      {ready && isDrummer && (
+        <span
+          className="cloud-paws-sr"
+          role="status"
+          aria-label={`Влучання: ${view.hits} з ${arena.goal}`}
+        >
+          {view.hits} / {arena.goal}
+        </span>
+      )}
+      {ready && !isDrummer && (
         <div
           className="cloud-paws-bag felt-level"
           role="status"
@@ -152,20 +205,30 @@ function Stage({
       <span className="cloud-paws-sr" role="status">
         {announcement}
       </span>
-      {ready && view.phase === 'choice' && run.choice && (
+      {ready && view.phase === 'choice' && (run.choice || run.ninjaChoice) && (
         <div className="cloud-paws-fork" role="group" aria-label="Вибір напрямку">
           <button
             className="cloud-paws-fork-tile cloud-paws-fork-adventure felt-button"
             type="button"
-            aria-label={forks[run.choice.kind].label}
+            aria-label={run.choice ? forks[run.choice.kind].label : 'До костюма ніндзя'}
             onClick={() => run.choose(true)}
           >
-            <img src={artUrls[forks[run.choice.kind].icon]} alt="" />
+            {run.choice ? (
+              <img src={artUrls[forks[run.choice.kind].icon]} alt="" />
+            ) : (
+              <span className="cloud-paws-ninja-icon" aria-hidden />
+            )}
           </button>
           <button
             className="cloud-paws-fork-tile felt-button"
             type="button"
-            aria-label={course.path.theme === 'ocean' ? 'Далі до міста' : 'Головна стежка'}
+            aria-label={
+              run.ninjaChoice
+                ? 'Далі паперовою гіркою'
+                : course.path.theme === 'ocean'
+                  ? 'Далі до міста'
+                  : 'Головна стежка'
+            }
             onClick={() => run.choose(false)}
           >
             <img src={course.path.theme === 'ocean' ? artUrls.beacon : artUrls.mainTrail} alt="" />
@@ -191,7 +254,13 @@ function Stage({
               className="cloud-paws-action felt-button"
               type="button"
               onClick={() => run.tap()}
-              aria-label={view.phase === 'restart' ? 'Продовжити від прапорця' : 'Побігли'}
+              aria-label={
+                view.phase === 'restart'
+                  ? 'Продовжити від прапорця'
+                  : isDrummer
+                    ? 'Почати бій'
+                    : 'Побігли'
+              }
             >
               {view.phase === 'restart' ? (
                 <img src={retry} alt="" />
@@ -260,6 +329,7 @@ export default function CloudPawsGame() {
           return (
             <button
               className="cloud-paws-tile"
+              data-encounter={entry.course.encounter}
               key={entry.number}
               type="button"
               aria-label={label}

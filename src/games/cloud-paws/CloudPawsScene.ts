@@ -4,6 +4,7 @@ import { stageArtUrls } from './art'
 import type { ArtKey, StageArt } from './art'
 import { createPainter } from './painter'
 import { createPaperPainter } from './paperPainter'
+import { createDrummerPainter } from './drummerPainter'
 import type { CloudPawsRun } from './run'
 
 export default class CloudPawsScene extends Phaser.Scene {
@@ -21,7 +22,9 @@ export default class CloudPawsScene extends Phaser.Scene {
   }
 
   preload() {
-    for (const [name, url] of Object.entries(stageArtUrls(this.run.path.theme)))
+    for (const [name, url] of Object.entries(
+      stageArtUrls(this.run.path.theme, this.run.course.encounter),
+    ))
       this.load.image(name, url)
   }
 
@@ -36,13 +39,13 @@ export default class CloudPawsScene extends Phaser.Scene {
     if (!texture) throw new Error('Unable to create the Cloud Paws stage')
     const picture = this.add.image(0, 0, texture).setOrigin(0)
     const art = Object.fromEntries(
-      (Object.keys(stageArtUrls(this.run.path.theme)) as ArtKey[]).map((key) => [
-        key,
-        this.textures.get(key).getSourceImage(),
-      ]),
+      (Object.keys(stageArtUrls(this.run.path.theme, this.run.course.encounter)) as ArtKey[]).map(
+        (key) => [key, this.textures.get(key).getSourceImage()],
+      ),
     ) as StageArt
-    this.paint =
-      this.run.path.theme === 'paper'
+    this.paint = this.run.drummer
+      ? createDrummerPainter(ctx, this.run, this.run.drummer, art)
+      : this.run.path.theme === 'paper'
         ? createPaperPainter(ctx, this.run)
         : createPainter(ctx, this.run, art)
     const resize = () => {

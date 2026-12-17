@@ -12,6 +12,7 @@ interface PaperHeroPose {
   running: boolean
   airborne: boolean
   reduced: boolean
+  ninja?: boolean
   mood?: 'startled' | 'happy'
   canopy?: number
   bank?: number
@@ -93,7 +94,7 @@ export function createPaperHero(
   }
 
   return (pose: PaperHeroPose) => {
-    const { x, feet, height: h, facing, time, reduced, floorAt, mood } = pose
+    const { x, feet, height: h, facing, time, reduced, floorAt, mood, ninja } = pose
     const canopy = pose.canopy ?? 0
     const delta = previousTime === undefined ? 1 / 60 : Math.max(0, time - previousTime)
     previousTime = time
@@ -127,7 +128,7 @@ export function createPaperHero(
       ctx.strokeStyle = outline
       ctx.lineWidth = 0.131
       ctx.stroke()
-      ctx.strokeStyle = near ? orange : '#e4b288'
+      ctx.strokeStyle = ninja ? (near ? '#393640' : '#302d35') : near ? orange : '#e4b288'
       ctx.lineWidth = 0.098
       ctx.stroke()
       place(sole.x, sole.y, 1, step.tilt * gait - tuck * 0.14)
@@ -147,6 +148,18 @@ export function createPaperHero(
     foot(false)
     ctx.translate(0, -bob)
     shape('M-.34 -.176 C-.521 -.134 -.528 -.334 -.412 -.347 Q-.332 -.356 -.28 -.269Z', '#ffe2b7')
+    if (ninja) {
+      place(-0.2, -0.385, 1, reduced ? 0 : (tuck + gait) * (0.2 + 0.13 * Math.sin(time * 11)))
+      shape(
+        'M.027 -.026 Q-.194 -.152 -.539 -.122 L-.476 -.049 L-.521 .014 Q-.231 .042 .033 .025Z',
+        '#4b827f',
+      )
+      shape(
+        'M.019 -.002 Q-.193 .024 -.42 .103 L-.363 .132 L-.375 .19 Q-.186 .098 .045 .031Z',
+        '#386765',
+      )
+      end()
+    }
     if (!canopy) {
       place(hands[0].x, hands[0].y, 1, -0.21 * stride)
       shape(
@@ -192,12 +205,43 @@ export function createPaperHero(
       0,
     )
     shape('M-.123 -.672 Q-.068 -.742 .022 -.75', '', 0.017, '#fff0ca')
+    if (ninja) {
+      shape(
+        'M-.365 -.177 C-.41 -.275 -.369 -.404 -.203 -.497 Q-.06 -.489 .278 -.368 C.298 -.242 .245 -.145 .132 -.105 C.026 -.064 -.287 -.077 -.365 -.177Z',
+        '#393640',
+        0.021,
+      )
+      shape(
+        'M-.255 -.417 Q-.086 -.4 .168 -.153 M.23 -.258 Q-.03 -.19 -.293 -.213',
+        '',
+        0.019,
+        '#5a5360',
+      )
+      shape(
+        'M-.209 -.484 C-.226 -.639 -.147 -.755 .021 -.791 C.167 -.829 .319 -.772 .368 -.669 Q.223 -.719 .093 -.668 Q-.035 -.613 -.031 -.542 Q-.015 -.483 .096 -.449 Q-.053 -.425 -.209 -.484Z',
+        '#302d35',
+      )
+      shape(
+        'M-.126 -.542 Q.032 -.446 .446 -.483 Q.439 -.419 .308 -.369 Q.057 -.379 -.146 -.462Z',
+        '#3a3640',
+      )
+      shape(
+        'M-.137 -.708 Q.012 -.801 .152 -.777 M-.063 -.47 Q.177 -.407 .369 -.449',
+        '',
+        0.016,
+        '#5d5462',
+      )
+      shape('M-.188 -.445 Q.081 -.347 .292 -.399 L.282 -.35 Q.128 -.306 -.216 -.388Z', '#4b827f')
+      shape('M-.169 -.404 Q.042 -.347 .146 -.357', '', 0.013, '#83aca0')
+    }
     eye(0.186, -0.602, 1, blink)
     eye(0.357, -0.598, 0.61, blink)
     ellipse(0.164, -0.507, 0.052, 0.027, '#e49890')
     ellipse(0.427, -0.539, 0.034, 0.019, '#946174')
-    if (mood === 'startled') ellipse(0.367, -0.462, 0.026, 0.022, '#895363')
-    else shape('M.31 -.466 Q.367 -.422 .415 -.473', '', 0.016, '#825363')
+    if (!ninja) {
+      if (mood === 'startled') ellipse(0.367, -0.462, 0.026, 0.022, '#895363')
+      else shape('M.31 -.466 Q.367 -.422 .415 -.473', '', 0.016, '#825363')
+    }
 
     const near = hands[1]
     if (canopy > 0.01) {

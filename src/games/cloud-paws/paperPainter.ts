@@ -5,6 +5,9 @@ import type { CloudPawsRun } from './run'
 import { createPaperInk, graphite, pencilColors } from './paperInk'
 import { createPaperHero } from './paperHero'
 import { createPaperFriends } from './paperFriends'
+import { paperTowerClimb } from './paperCourse'
+import { paperSlidePoint, paperSlideProgress } from './paperSlide'
+import { paperBirdGrip } from './paperBirds'
 
 const sheets = [
   { sky: '#fff9ea', bottom: '#f5ead7', edge: '#eee5cf', tint: '#b9cfa7' },
@@ -36,7 +39,21 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
   const finaleFriends = createPaperFriends(ink)
   const fibre = paperFibre(ctx)
   const path = run.path
-  const tower = path.wallClimb
+  const books = path.surface.filter((bed) => bed.material === 'felt')
+  const slide = path.motions?.find((motion) => motion.kind === 'paperSlide')
+  const slideSamples = slide ? slide.curve.length * 16 : 0
+  const slideCurve = slide
+    ? Array.from({ length: slideSamples + 1 }, (_, index) =>
+        paperSlidePoint(slide, index / slideSamples),
+      )
+    : []
+  const slideBounds = slide && {
+    left: Math.min(...slideCurve.map(({ at }) => at)),
+    right: Math.max(...slideCurve.map(({ at }) => at)),
+    bottom: Math.min(...slideCurve.map(({ y }) => y)),
+    top: Math.max(...slideCurve.map(({ y }) => y)),
+  }
+  const tower = paperTowerClimb
   const lower = tower?.[0]
   const upper = tower?.at(-1)
   const rubbings = new Map<number, { at: number; height: number; color: string; bed: Track }>()
@@ -50,11 +67,16 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
   let h = 1
   let reduced = false
   let camera = 0
+  let cameraY = 0
   let anchor = 0.21
   let sheet = 0
   let sheetBlend = 1
+  let bonusFocus = 0
+  let previousFrameTime = 0
+  let wasSliding = false
+  let slideLandedAt = -Infinity
   const xAt = (at: number) => width * anchor + (at - camera) * metres
-  const yAt = (at: number) => height * 0.69 + (run.cameraY - at) * vertical
+  const yAt = (at: number) => height * 0.69 + (cameraY - at) * vertical
   const floorAt = (at: number) => elevationAt(run.trackAt(at) ?? path.surface[0], at)
   const colorAt = (at: number) => pencilColors[Math.floor(Math.abs(at) * 0.8) % pencilColors.length]
 
@@ -110,6 +132,99 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     ink.end()
   }
 
+  function backdropDetails(scene: number, x: number, y: number, size: number, index: number) {
+    if (index % 2) return
+    const cloudY = height * (0.28 + 0.085 * Math.sin(index * 0.91 + scene))
+    ink.place(x - size * 0.88, cloudY, size * 0.94)
+    if (scene === 3) {
+      ink.shape(
+        'M.18 -.48 Q-.14 -.29 .03 .004 Q.18 .218 .47 .079 Q.33 .409 .021 .37 Q-.344 .36 -.372 .004 Q-.386 -.323 .18 -.48Z',
+        '#e9d8a8',
+        0.02,
+        '#ae956a',
+      )
+      ink.ellipse(0.63, -0.24, 0.03, 0.035, '#a08fb0')
+      ink.ellipse(-0.6, 0.19, 0.022, 0.027, '#a08fb0')
+    } else {
+      ink.shape(
+        'M-.68 .15 Q-.818 -.037 -.574 -.165 Q-.503 -.455 -.226 -.396 Q-.057 -.605 .196 -.413 Q.451 -.414 .485 -.192 Q.754 -.174 .708 .073 Q.593 .244 -.68 .15Z',
+        '#fffdf1',
+        0.025,
+        '#a7a4b2',
+      )
+      ink.shape(
+        'M-.57 .242 Q-.31 .282 -.03 .247 M.133 .312 Q.338 .325 .46 .274 M-.423 -.2 Q-.337 -.326 -.236 -.315',
+        '',
+        0.018,
+        '#a7a4b2',
+      )
+    }
+    ink.end()
+
+    ink.place(x + size * 0.79, y + size * 0.36, size * 0.79, Math.sin(index) * 0.09)
+    if (scene === 0) {
+      ink.shape(
+        'M-.87 .188 Q-.465 -.273 -.044 .15 Q.376 -.099 .764 .249 L-.85 .249Z',
+        '#c9d6bc',
+        0.021,
+        '#8da285',
+      )
+      ink.shape(
+        'M-.324 .209 Q-.371 .038 -.491 .014 M-.285 .199 Q-.185 .044 -.107 .082 M.216 .225 L.242 .077 Q.328 -.116 .473 -.076 M.285 .195 Q.372 .1 .47 .135 M.587 .185 L.641 .05',
+        '',
+        0.025,
+        '#819a7c',
+      )
+      ink.ellipse(0.476, -0.08, 0.067, 0.049, '#dcaa9c')
+    } else if (scene === 1) {
+      ink.shape(
+        'M-.58 -.016 L.483 -.041 L.512 .155 L-.542 .201Z M-.451 -.144 L.388 -.184 L.451 -.035 L-.512 .01Z M-.558 -.255 L.253 -.286 L.289 -.179 L-.526 -.14Z',
+        '#d7bdad',
+        0.027,
+        '#96808f',
+      )
+      ink.shape(
+        'M-.05 -.145 L.042 -.146 L.043 .13 L-.003 .091 L-.078 .14Z',
+        '#d9a2a0',
+        0.014,
+        '#a67b86',
+      )
+      ink.shape(
+        'M.134 .018 L.428 .005 M.143 .081 L.467 .065 M-.404 -.212 L-.125 -.228',
+        '',
+        0.016,
+        '#917b86',
+      )
+    } else if (scene === 2) {
+      ink.shape(
+        'M-.52 .22 L-.52 -.517 L-.24 -.52 L-.23 -.677 L.004 -.676 L.009 -.52 L.291 -.522 L.299 .22Z',
+        '#ccaec6',
+        0.02,
+        '#9f839f',
+      )
+      ink.shape(
+        'M-.276 .21 L-.276 -.027 Q-.125 -.293 .053 -.031 L.053 .21 M-.392 -.392 L-.346 -.39 M.122 -.409 L.173 -.41 M.147 -.117 L.199 -.118',
+        '#eee3ed',
+        0.02,
+        '#9f839f',
+      )
+    } else {
+      ink.shape(
+        'M-.68 .217 L-.236 -.157 L.098 .167 L.343 -.047 L.665 .221Z M.39 -.013 L.39 -.244 L.465 -.247 L.475 .023Z',
+        '#bbc3dc',
+        0.023,
+        '#8994b3',
+      )
+      ink.shape(
+        'M-.48 .188 L-.229 -.01 L-.036 .176 M-.244 .076 L-.244 .169 M.186 .208 L.347 .075 L.515 .216',
+        '',
+        0.018,
+        '#8c94af',
+      )
+    }
+    ink.end()
+  }
+
   function backdrop(scene: number, opacity: number) {
     const from = Math.floor((camera * 0.6 - 8) / 1.9)
     const to = Math.ceil((camera * 0.6 + 10) / 1.9)
@@ -130,6 +245,7 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
       const size = h * (1.13 + Math.abs(i % 3) * 0.29)
       ctx.save()
       ctx.globalAlpha = opacity * 0.26
+      backdropDetails(scene, x, y, size, i)
       if (scene === 0 && i % 2 === 0) {
         ink.place(x, y, size)
         ink.shape(
@@ -254,7 +370,7 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
       const hue = isShelf
         ? '#b396b6'
         : isBook
-          ? bookCovers[path.surface.indexOf(bed) % bookCovers.length]
+          ? bookCovers[books.indexOf(bed) % bookCovers.length]
           : terrainZone.tint
       const seams = points.map(([x, y]): [number, number] => [x, y + h * 0.056])
       line(seams, hue, h * 0.15)
@@ -355,6 +471,31 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     ctx.restore()
   }
 
+  function ninjaCostume(min: number, max: number) {
+    const glide = path.ninjaBonus?.glide
+    if (!glide || run.outfit === 'ninja' || glide.at < min || glide.at > max) return
+    const bob = reduced ? 0 : Math.sin(run.age * 4) * h * 0.045
+    const x = xAt(glide.at)
+    const y = yAt(elevationAt(glide.from, glide.at)) - h * 0.45 + bob
+    ink.place(x, y, h * 0.63)
+    ink.ellipse(0, 0, 0.58, 0.56, '#ffe8ab')
+    ink.shape(
+      'M-.32 .09 Q-.45 -.39 0 -.38 Q.44 -.39 .32 .09 Q.21 .37 0 .32 Q-.23 .35 -.32 .09Z',
+      '#34313a',
+    )
+    ink.shape(
+      'M-.27 -.055 Q-.02 -.21 .27 -.055 Q.28 .051 .15 .072 Q0 .013 -.15 .072 Q-.28 .047 -.27 -.055Z',
+      '#f4c48b',
+    )
+    ink.ellipse(-0.124, -0.043, 0.036, 0.043, graphite)
+    ink.ellipse(0.124, -0.043, 0.036, 0.043, graphite)
+    ink.shape(
+      'M-.42 .28 Q-.15 .116 .27 .202 Q.397 .201 .358 .275 Q.313 .362 .143 .32 Q-.061 .314 -.401 .397Z',
+      '#4b827f',
+    )
+    ink.end()
+  }
+
   function doodles(min: number, max: number) {
     for (let i = Math.max(2, Math.ceil(min)); i < max && i < path.length - 2; i++) {
       const at = i + 0.38
@@ -432,10 +573,96 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     }
   }
 
+  function mice(min: number, max: number) {
+    run.mice.forEach(({ pose, fallen }, index) => {
+      if (fallen || pose.position < min || pose.position > max) return
+      const x = xAt(pose.position)
+      const y = yAt(pose.altitude)
+      const size = h * 0.65
+      const gait = pose.moving && pose.footing && !reduced ? Math.sin(pose.strideDistance * 25) : 0
+      const fur = ['#b4a3ba', '#a3a5bc', '#c3a6a7'][index % 3]
+      if (pose.footing) ink.ellipse(x, y + size * 0.016, size * 0.36, size * 0.065, '#75566d27')
+      ink.place(x, y - Math.abs(gait) * size * 0.072, size, 0, pose.facing)
+      ink.shape('M-.28 -.21 Q-.62 -.13 -.66 -.38 Q-.68 -.53 -.81 -.47', '', 0.037, '#9e697a')
+      for (const [foot, stride] of [
+        [-0.18, -gait],
+        [0.13, gait],
+      ]) {
+        ink.ellipse(foot + stride * 0.075, -0.041, 0.105, 0.049, '#826d89')
+      }
+      ink.shape(
+        'M-.39 -.185 Q-.43 -.425 -.19 -.457 Q.012 -.49 .164 -.39 Q.309 -.383 .433 -.217 Q.442 -.149 .32 -.127 Q.015 -.013 -.242 -.085 Q-.365 -.1 -.39 -.185Z',
+        fur,
+        0.026,
+        '#6a536c',
+      )
+      ink.ellipse(0.066, -0.449, 0.13, 0.132, '#785e7d')
+      ink.ellipse(0.059, -0.458, 0.106, 0.108, fur)
+      ink.ellipse(0.071, -0.446, 0.072, 0.075, '#eac0c6')
+      ink.ellipse(0.259, -0.29, 0.036, 0.04, '#49374e')
+      ink.ellipse(0.27, -0.305, 0.012, 0.013, '#fff3d9')
+      ink.ellipse(0.42, -0.214, 0.037, 0.026, '#925b70')
+      ink.shape('M.312 -.192 L.484 -.153 M.311 -.166 L.458 -.108', '', 0.012, '#75596d')
+      ink.end()
+    })
+  }
+
+  function flyingBird(bird: CloudPawsRun['paperBirds'][number]['pose']) {
+    const size = h * 0.84
+    const feet = yAt(bird.y - paperBirdGrip) - h * 0.17
+    const flap = reduced ? -0.18 : Math.sin(run.age * 16) * 0.73
+    ink.place(xAt(bird.at), feet, size, 0, bird.facing)
+    ink.shape(
+      'M-.268 -.417 L-.661 -.506 L-.544 -.346 L-.695 -.269 L-.278 -.271Z',
+      '#78a5a5',
+      0.022,
+      '#526976',
+    )
+    ink.place(-0.08, -0.43, 1, -flap * 0.67)
+    ink.shape(
+      'M-.054 .032 Q-.36 -.082 -.517 -.49 Q-.161 -.431 .146 -.157Z',
+      '#92b6b7',
+      0.022,
+      '#526976',
+    )
+    ink.end()
+    ink.shape(
+      'M-.003 -.169 Q.102 -.11 .063 -.043 L.014 .001 M.136 -.181 Q.25 -.118 .198 -.049 L.149 0 M.014 .001 L.067 -.001 M.149 0 L.198 -.013',
+      '',
+      0.028,
+      '#9a655d',
+    )
+    ink.shape(
+      'M-.385 -.352 Q-.22 -.489 .012 -.487 Q.11 -.668 .318 -.596 Q.527 -.51 .391 -.318 Q.322 -.167 .077 -.159 Q-.19 -.184 -.385 -.352Z',
+      '#9cc5ba',
+      0.025,
+      '#526976',
+    )
+    ink.shape(
+      'M.002 -.279 Q.145 -.342 .358 -.359 Q.291 -.179 .077 -.159 Q-.052 -.174 .002 -.279Z',
+      '#fff0cb',
+      0.016,
+      '#6e8e8e',
+    )
+    ink.place(-0.045, -0.413, 1, flap)
+    ink.shape(
+      'M.096 .031 Q-.133 .165 -.502 -.175 Q-.22 -.34 .065 -.149Z',
+      '#70a9a9',
+      0.025,
+      '#526976',
+    )
+    ink.shape('M-.415 -.174 Q-.235 -.086 -.09 -.041 M-.271 -.186 L-.167 -.14', '', 0.018, '#d0dfd5')
+    ink.end()
+    ink.shape('M.411 -.451 L.571 -.396 L.406 -.365Z', '#edb170', 0.021, '#816760')
+    ink.ellipse(0.31, -0.479, 0.039, 0.047, '#43394b')
+    ink.ellipse(0.321, -0.493, 0.013, 0.014, '#fff2d6')
+    ink.end()
+  }
+
   function bridges(min: number, max: number) {
     const ride = run.travel
     for (const bridge of path.motions ?? []) {
-      if (bridge.end < min || bridge.at > max) continue
+      if (bridge.kind !== 'fold' || bridge.end < min || bridge.at > max) continue
       const live = ride?.kind === 'fold' && ride.motion?.from === bridge.from
       const returning = ride?.kind === 'fold' && ride.motion?.from === bridge.to
       const travelling = live || returning
@@ -477,6 +704,45 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     }
   }
 
+  function paperSlide(min: number, max: number) {
+    if (!slide || !slideBounds || slideBounds.right < min || slideBounds.left > max) return
+
+    const points = slideCurve.map(({ at, y }): [number, number] => [xAt(at), yAt(y)])
+    line(
+      points.map(([x, y]) => [x, y + h * 0.09]),
+      '#92583330',
+      h * 0.25,
+    )
+    line(
+      points.map(([x, y]) => [x, y + h * 0.035]),
+      '#9b5845',
+      h * 0.23,
+    )
+    line(points, '#e59a61', h * 0.185)
+    line(
+      points.map(([x, y]) => [x, y - h * 0.027]),
+      '#ffc88f',
+      h * 0.075,
+    )
+    ctx.save()
+    ctx.setLineDash([h * 0.035, h * 0.092])
+    line(points, '#fff0c8cc', h * 0.016)
+    ctx.restore()
+
+    const t = (run.age - slideLandedAt) / 0.48
+    if (reduced || t >= 1) return
+    const x = xAt(slide.end)
+    const y = yAt(elevationAt(slide.to, slide.end))
+    ctx.save()
+    ctx.globalAlpha *= 1 - t
+    for (const [index, side] of [-1, 1, 0].entries()) {
+      ink.place(x + side * h * (0.16 + 0.42 * t), y - h * (0.16 + 0.33 * t + index * 0.1), h * 0.12)
+      ink.star(index === 2 ? '#fff0bf' : '#e8a269')
+      ink.end()
+    }
+    ctx.restore()
+  }
+
   function updateChalk() {
     const bed = run.footing
     const running = run.phase === 'running' || run.phase === 'travel'
@@ -509,8 +775,9 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     const x = xAt(run.position)
     const feet = yAt(run.altitude)
     const saving = run.phase === 'oops'
-    const rise = reduced ? 0 : Math.max(h * 0.94, feet - height * 0.59) * canopy
+    const rise = reduced || !saving ? 0 : Math.max(h * 0.94, feet - height * 0.59) * canopy
     const ride = run.travel?.kind === 'fold' ? run.travel : null
+    const slideRide = run.travel?.motion?.kind === 'paperSlide' ? run.travel.motion : null
     const footing = run.footing
     const floor = (offset: number) => {
       const at = run.position + offset / metres
@@ -525,6 +792,14 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
       const t = run.travelProgress
       const angle = Math.atan2(floor(h * 0.08) - floor(-h * 0.08), h * 0.16)
       bank = Math.max(-0.53, Math.min(0.53, angle)) * smooth(t / 0.14) * smooth((1 - t) / 0.13)
+    }
+    const roll = slideRide ? run.travelProgress : 0
+    const tuck = slideRide ? smooth(roll / 0.14) * smooth((1 - roll) / 0.14) : 0
+    if (!reduced && slideRide) {
+      const progress = paperSlideProgress(roll)
+      const before = paperSlidePoint(slideRide, clamp(progress - 0.006))
+      const after = paperSlidePoint(slideRide, clamp(progress + 0.006))
+      bank = Math.atan2((before.y - after.y) * vertical, (after.at - before.at) * metres) * tuck
     }
     if (saving && !reduced && run.phaseAge < INFLATE_SECONDS) {
       const t = clamp(run.phaseAge / INFLATE_SECONDS)
@@ -545,16 +820,25 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     drawHero({
       x,
       feet: feet - rise,
-      height: h,
+      height: Math.max(
+        h * mix(1, 0.78, tuck),
+        Math.max(33, Math.min(width, height) * 0.066) * tuck,
+      ),
       facing: run.facing,
       distance: run.strideDistance,
       time: run.age,
       running: run.phase === 'running' && run.moving,
       airborne: !(footing || ride) || canopy > 0.1,
       reduced,
+      ninja: run.outfit === 'ninja',
       canopy,
       bank,
-      mood: saving && canopy < 0.46 ? 'startled' : run.phase === 'finish' ? 'happy' : undefined,
+      mood:
+        saving && canopy < 0.46
+          ? 'startled'
+          : slideRide || run.phase === 'finish'
+            ? 'happy'
+            : undefined,
       floorAt: ride ? () => feet : footing && canopy <= 0.1 ? floor : undefined,
     })
   }
@@ -641,11 +925,13 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     ctx.restore()
   }
 
+  const progressY = (safeTop: number) => safeTop + (height < 430 ? 27 : 37)
+
   function progress(safeTop: number) {
     const span = Math.min(width * (width < 420 ? 0.19 : 0.34), 231)
     const left = (width - span) / 2
-    const y = safeTop + (height < 430 ? 27 : 37)
-    const at = (distance: number) => left + (span * distance) / path.length
+    const y = progressY(safeTop)
+    const at = (distance: number) => left + span * clamp(distance / path.length)
     const hop = run.nextWallHop ?? run.travel?.motion
     const climbIndex = tower?.findIndex((step) => step === hop) ?? -1
     const distance =
@@ -695,28 +981,64 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     if (w < 1 || v < 1) return
     width = w
     height = v
-    metres = width / (width / height < 0.8 ? 4.67 : 5.67)
+    const bonusTarget = Number(run.onNinjaClimb)
+    const frameTime = Math.min(0.064, run.age - previousFrameTime)
+    previousFrameTime = run.age
+    bonusFocus = reducedMotion
+      ? bonusTarget
+      : mix(bonusFocus, bonusTarget, 1 - Math.exp(-frameTime * 9))
+    const sliding = run.travel?.kind === 'paperSlide'
+    if (wasSliding && !sliding && run.footing === slide?.to) slideLandedAt = run.age
+    wasSliding = sliding
+    const roll = run.travelProgress
+    const slideFocus = sliding ? smooth(roll / 0.13) * smooth((1 - roll) / 0.19) : 0
+    metres = (width / (width / height < 0.8 ? 4.67 : 5.67)) * mix(1, 0.6, bonusFocus)
     vertical = Math.min(height, width * 1.36)
-    h = Math.min(vertical * 0.172, width * 0.175, 142)
     reduced = reducedMotion
     camera = run.position
+    cameraY = run.cameraY
     const rewinding = run.phase === 'oops'
     const t = run.rewindProgress
-    const canopy = rewinding
-      ? reduced
-        ? Number(run.phaseAge >= INFLATE_SECONDS && t < 0.86)
-        : smooth(run.phaseAge / INFLATE_SECONDS) * (1 - smooth((t - 0.71) / 0.29))
-      : 0
+    const gliding = run.travel?.kind === 'parachute'
+    const glideProgress = run.travelProgress
+    const canopy = gliding
+      ? smooth(glideProgress / 0.18) * smooth((1 - glideProgress) / 0.16)
+      : rewinding
+        ? reduced
+          ? Number(run.phaseAge >= INFLATE_SECONDS && t < 0.86)
+          : smooth(run.phaseAge / INFLATE_SECONDS) * (1 - smooth((t - 0.71) / 0.29))
+        : 0
     anchor = run.phase === 'finish' ? 0.24 : run.mode === 'manual' ? 0.5 : 0.22
+    anchor = mix(anchor, 0.84, bonusFocus)
     if (lower && upper) {
       const focus =
         smooth((camera - lower.at + 3.15) / 2.8) * (1 - smooth((camera - upper.end - 0.35) / 2.45))
       anchor = mix(anchor, 0.49 + ((camera - (lower.at + upper.end) / 2) * metres) / width, focus)
     }
+    if (slideBounds && sliding) {
+      const { left, right, bottom, top } = slideBounds
+      const frameTop = Math.min(height * 0.65, Math.max(height * 0.15, progressY(safeTop) + 14))
+      const frameBottom = height * 0.9
+      const frameCenter = (frameTop + frameBottom) / 2
+      metres = mix(metres, Math.min(metres, (width * 0.84) / (right - left)), slideFocus)
+      vertical = mix(
+        vertical,
+        Math.min(vertical, (frameBottom - frameTop) / (top - bottom)),
+        slideFocus,
+      )
+      camera = mix(camera, (left + right) / 2, slideFocus)
+      cameraY = mix(
+        cameraY,
+        (top + bottom) / 2 + (frameCenter - height * 0.69) / vertical,
+        slideFocus,
+      )
+      anchor = mix(anchor, 0.5, slideFocus)
+    }
+    h = Math.min(vertical * 0.172, width * 0.175, 142)
     if (!reduced) anchor += Math.sin(t * Math.PI) * canopy * 0.11
     sheet = run.zoneIndex(camera)
     sheetBlend = sheet === 0 ? 1 : smooth((camera - path.zones[sheet].at) / 1.45)
-    const min = camera - (width * 0.62) / metres - 1
+    const min = camera - (width * Math.max(0.62, anchor)) / metres - 1
     const max = camera + width / metres + 1.4
     page()
     if (sheetBlend < 1) backdrop(sheet - 1, 1 - sheetBlend)
@@ -725,10 +1047,16 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     updateChalk()
     terrain(min, max)
     bridges(min, max)
+    paperSlide(min, max)
     chalkTrail()
     doodles(min, max)
     spikes(min, max)
+    mice(min, max)
+    for (const { pose } of run.paperBirds) {
+      if (pose.at >= min && pose.at <= max) flyingBird(pose)
+    }
     nextShelf()
+    ninjaCostume(min, max)
     if (path.finale) paperFinale(path.finale.at)
     surprise()
     runner(canopy)

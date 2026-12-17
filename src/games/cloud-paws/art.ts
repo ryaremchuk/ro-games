@@ -11,7 +11,7 @@ import kitten from '../feed-the-monster/art/friend-3-kitten.webp'
 import kittenBite from '../feed-the-monster/art/friend-3-kitten-bite.webp'
 import kittenJoy from '../feed-the-monster/art/friend-3-kitten-joy.webp'
 import spark from '../../shared/art/felt-spark.webp'
-import type { RoutePath } from './course'
+import type { Course, RoutePath } from './course'
 
 const sharedArt = {
   meadow: new URL('./art/meadow.webp', import.meta.url).href,
@@ -77,6 +77,8 @@ const oceanArt = {
   jellyfish: new URL('./art/jellyfish.webp', import.meta.url).href,
   ship: new URL('./art/ship.webp', import.meta.url).href,
   beacon: new URL('./art/beacon.webp', import.meta.url).href,
+  reefWhale: new URL('./art/reef-whale.webp', import.meta.url).href,
+  reefTurtle: new URL('./art/reef-turtle.webp', import.meta.url).href,
 } as const
 
 const factoryArt = {
@@ -89,9 +91,35 @@ const factoryArt = {
   laserPost: new URL('./art/laser-post.webp', import.meta.url).href,
 } as const
 
-export const artUrls = { ...sharedArt, ...oceanArt, ...factoryArt } as const
+const drummerArt = {
+  bellRobot: new URL('./art/bell-robot.webp', import.meta.url).href,
+  bellHall: new URL('./art/bell-hall.webp', import.meta.url).href,
+} as const
 
-export function stageArtUrls(theme: RoutePath['theme']): Partial<typeof artUrls> {
+export const artUrls = { ...sharedArt, ...oceanArt, ...factoryArt, ...drummerArt } as const
+
+export function stageArtUrls(
+  theme: RoutePath['theme'],
+  encounter?: Course['encounter'],
+): Partial<typeof artUrls> {
+  if (encounter === 'drummer') {
+    const { body, paw, foot, wing, blue, spark } = sharedArt
+    return {
+      body,
+      paw,
+      foot,
+      wing,
+      blue,
+      spark,
+      bear,
+      bearJoy,
+      turtle,
+      turtleJoy,
+      kitten,
+      kittenJoy,
+      ...drummerArt,
+    }
+  }
   switch (theme) {
     case 'ocean':
       return { ...sharedArt, ...oceanArt }
