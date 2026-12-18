@@ -29,6 +29,8 @@ at each ledge and sends the runner to the next ledge on the other side. Level 4
 uses the same course model for cargo lifts, moving toy robots and laser gates
 with a visible warning phase.
 
+One idea for a future Cloud Paws level is to [draw a path for the rabbit](cloud-paws-drawn-paths.md).
+
 | #   | Design                                               | Adds which cognitive axis              | Status                |
 | --- | ---------------------------------------------------- | -------------------------------------- | --------------------- |
 | 1   | [Food conveyor](feed-the-monster-conveyor.md)        | timing, inhibition, sustained scanning | shipped               |
