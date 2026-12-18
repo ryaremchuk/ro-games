@@ -1,4 +1,5 @@
 import type { StageArt } from './art'
+import { manualCameraPosition } from './camera'
 import { clamp, contains, elevationAt, hazardAt, mix, reverseMotion, smooth } from './course'
 import type { RoutePath, Track, TrackConnector } from './course'
 import { stageDrawing } from './drawing'
@@ -799,7 +800,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
 
   function hero(x: number, y: number, direction = run.facing, travelAngle?: number) {
     const footing = run.phase === 'oops' ? null : run.footing
-    const running = run.phase === 'running'
+    const running = run.canMove
     const ride = run.travel?.kind
     const bubble = ride === 'bubble' || ride === 'currentUp' || ride === 'currentDown'
     const rescue = underwater() && run.phase === 'oops'
@@ -1021,7 +1022,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       '#f5dec58e',
       r * 2.17,
     )
-    const cursor = left + (span * run.position) / run.path.length
+    const cursor = left + span * clamp(run.position / run.path.length)
     if (cursor > left)
       thread(
         [
@@ -1274,14 +1275,20 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       drawCrossing(ride)
     } else {
       const anchor = mix(mix(anchorFor(run.path), 0.5, manualView), 0.43, whaleZoom)
+      const exploring = manualView * (1 - whaleZoom)
+      const camera =
+        exploring > 0 ? manualCameraPosition(run.path, cameraX, width / metres) : cameraX
       view = {
         path: run.path,
-        position: cameraX,
+        position: mix(cameraX, camera, exploring),
         camera:
           run.cameraY -
           0.31 * diveFocus +
           whaleZoom * 0.065 * smooth((whaleProgress - 0.44) / 0.17),
-        anchor: run.phase === 'finish' ? mix(anchor, 0.27, smooth(run.phaseAge / 0.9)) : anchor,
+        anchor:
+          run.phase === 'finish'
+            ? mix(anchor, 0.27, (1 - manualView) * smooth(run.phaseAge / 0.9))
+            : anchor,
         shift: 0,
       }
       drawSkyLayers()

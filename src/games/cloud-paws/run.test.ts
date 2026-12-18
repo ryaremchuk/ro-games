@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addStars, getStars, resetProgressMemory } from '../../shared/progress'
 import { sleepingIsland } from './sleepingIsland'
+import { manualCameraPosition } from './camera'
 import { footPose, plantBoot } from './hero'
 import { elevationAt, track } from './course'
 import { GAME_ID, completedLevelMask, isComplete, levels, recordCompletion } from './levels'
@@ -326,6 +327,96 @@ describe('Cloud Paws', () => {
     expect(run.position).toBe(paused)
   })
 
+  it.each(levels.slice(0, 4))('walks past the spawn to the edge of $title', ({ course }) => {
+    const run = new CloudPawsRun(course, undefined, 'manual')
+    const edge = course.path.surface[0].start
+    run.holdDirection('left', -1)
+    for (let frame = 0; frame < 480 && run.position >= edge; frame++) run.advance(1 / 120)
+    expect(run.position).toBeLessThan(edge)
+    expect(run.footing).toBeNull()
+    expect(run.phase).toBe('running')
+    for (let frame = 0; frame < 120 && run.phase === 'running'; frame++) run.advance(1 / 120)
+    expect(run.phase).toBe('oops')
+  })
+
+  it('keeps the terrain edge in view while the runner moves away from the centre', () => {
+    const { path } = sleepingIsland
+    const left = path.surface[0].start
+    const camera = manualCameraPosition(path, left, 5)
+    expect(manualCameraPosition(path, 0, 5)).toBe(0)
+    expect(manualCameraPosition(path, left - 0.4, 5)).toBe(camera)
+    const screenPosition = 0.5 + (left - camera) / 5
+    expect(screenPosition).toBeGreaterThan(0)
+    expect(screenPosition).toBeLessThan(0.2)
+  })
+
+  it('offers a detour from either direction without stopping the manual runner', () => {
+    const [fork] = sleepingIsland.adventures
+    const run = new CloudPawsRun(sleepingIsland, undefined, 'manual')
+    run.holdDirection('right', 1)
+    reach(run, fork.at + 0.8)
+    expect(run.position).toBeGreaterThan(fork.at)
+    expect(run.phase).toBe('running')
+    expect(run.choice).toBeNull()
+    run.releaseDirection('right')
+    run.holdDirection('left', -1)
+    for (let frame = 0; frame < 120 && !run.choice; frame++) run.advance(1 / 120)
+    expect(run.choice).toBe(fork)
+    expect(run.facing).toBe(-1)
+    run.releaseDirection('left')
+    run.choose(true)
+    expect(run.travel?.to.path).toBe(fork.path)
+  })
+
+  it('lands on a rising surface when the jump crosses it between steps', () => {
+    const ramp = track('ramp', 'ground', [
+      [1, 0.1],
+      [1.02, 0.19],
+    ])
+    const movement = new CloudPawsMovement()
+    movement.placeOn(1, 0.15, null)
+    movement.moveTo(1.02, 1)
+    movement.followTerrain(1 / 120, [ramp], undefined, 1)
+    expect(movement.footing).toBe(ramp)
+    expect(movement.altitude).toBe(0.19)
+  })
+
+  it('can jump over a lift entrance and come back to board it on foot', () => {
+    const floor = track('floor', 'ground', [
+      [0, 0],
+      [3, 0],
+    ])
+    const deck = track('deck', 'ground', [
+      [4, 0.4],
+      [7, 0.4],
+    ])
+    const path = {
+      ...sleepingIsland.path,
+      surface: [floor, deck],
+      tracks: [floor, deck],
+      motions: [
+        { kind: 'lift' as const, at: 2, from: floor, end: 4.2, to: deck, duration: 1, arc: 0 },
+      ],
+    }
+    const run = new CloudPawsRun({ ...sleepingIsland, path, adventures: [] }, undefined, 'manual')
+    run.holdDirection('right', 1)
+    reach(run, 1.75)
+    run.pressJump('jump')
+    reach(run, 2.45)
+    run.releaseDirection('right')
+    run.releaseJump('jump')
+    expect(run.phase).toBe('running')
+    expect(run.footing).toBeNull()
+    for (let frame = 0; frame < 120 && !run.footing; frame++) run.advance(1 / 120)
+    run.holdDirection('left', -1)
+    for (let frame = 0; frame < 120 && run.position > 1.75; frame++) run.advance(1 / 120)
+    run.releaseDirection('left')
+    run.holdDirection('right', 1)
+    for (let frame = 0; frame < 120 && !run.travel; frame++) run.advance(1 / 120)
+    expect(run.travel?.kind).toBe('lift')
+    expect(run.travel?.to.at).toBe(4.2)
+  })
+
   it('ramps a held direction to 140% speed and restarts the ramp after a turn or release', () => {
     const flat = track('flat', 'ground', [
       [0, 0],
@@ -447,6 +538,36 @@ describe('Cloud Paws', () => {
     expect(run.phase).toBe('finish')
     expect(run.footing).toBe(platform)
     expect(run.position).toBe(path.length)
+  })
+
+  it('can move and jump past the celebration marker and walk back in manual mode', () => {
+    const platform = track('party', 'ground', [
+      [-2, 0],
+      [5, 0],
+    ])
+    const path = { ...sleepingIsland.path, length: 2, surface: [platform], tracks: [platform] }
+    const signals: string[] = []
+    const run = new CloudPawsRun(
+      { length: path.length, path, adventures: [] },
+      ({ signal }) => signals.push(signal),
+      'manual',
+    )
+    run.holdDirection('right', 1)
+    reach(run, 2.5)
+    expect(run.phase).toBe('finish')
+    expect(run.position).toBeGreaterThan(2)
+    run.releaseDirection('right')
+    run.tap()
+    run.advance(1 / 60)
+    expect(run.altitude).toBeGreaterThan(0)
+    run.holdDirection('left', -1)
+    for (let frame = 0; frame < 180 && run.position > 1; frame++) run.advance(1 / 120)
+    expect(run.phase).toBe('running')
+    run.releaseDirection('left')
+    run.holdDirection('right', 1)
+    reach(run, 2.5)
+    expect(run.phase).toBe('finish')
+    expect(signals.filter((signal) => signal === 'finish')).toHaveLength(1)
   })
 
   it('awards one star per course even when played out of order', () => {

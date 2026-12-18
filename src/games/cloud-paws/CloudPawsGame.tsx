@@ -141,11 +141,12 @@ function Stage({
   const atStartOrFlag = view.phase === 'ready' || view.phase === 'restart'
   const waiting = (isDrummer || !manual) && atStartOrFlag
   const canChangeMode =
-    atStartOrFlag || view.phase === 'running' || view.phase === 'climb' || run.ninjaChoice
-  const showControls =
-    manual && !climbing && (atStartOrFlag || view.phase === 'running' || travelling)
+    atStartOrFlag || view.phase === 'running' || view.phase === 'climb' || view.phase === 'choice'
+  const showControls = manual && !climbing && (atStartOrFlag || run.canMove || travelling)
+  const manualFork = manual && view.phase === 'running' && !!run.choice
+  const showFork = manualFork || (view.phase === 'choice' && (run.choice || run.ninjaChoice))
   return (
-    <div className="cloud-paws-stage">
+    <div className="cloud-paws-stage" data-manual={manual || undefined}>
       <PhaserGame config={config} />
       {!ready && <AppLoader />}
       <button
@@ -205,7 +206,7 @@ function Stage({
       <span className="cloud-paws-sr" role="status">
         {announcement}
       </span>
-      {ready && view.phase === 'choice' && (run.choice || run.ninjaChoice) && (
+      {ready && showFork && (
         <div className="cloud-paws-fork" role="group" aria-label="Вибір напрямку">
           <button
             className="cloud-paws-fork-tile cloud-paws-fork-adventure felt-button"
@@ -219,20 +220,25 @@ function Stage({
               <span className="cloud-paws-ninja-icon" aria-hidden />
             )}
           </button>
-          <button
-            className="cloud-paws-fork-tile felt-button"
-            type="button"
-            aria-label={
-              run.ninjaChoice
-                ? 'Далі паперовою гіркою'
-                : course.path.theme === 'ocean'
-                  ? 'Далі до міста'
-                  : 'Головна стежка'
-            }
-            onClick={() => run.choose(false)}
-          >
-            <img src={course.path.theme === 'ocean' ? artUrls.beacon : artUrls.mainTrail} alt="" />
-          </button>
+          {!manualFork && (
+            <button
+              className="cloud-paws-fork-tile felt-button"
+              type="button"
+              aria-label={
+                run.ninjaChoice
+                  ? 'Далі паперовою гіркою'
+                  : course.path.theme === 'ocean'
+                    ? 'Далі до міста'
+                    : 'Головна стежка'
+              }
+              onClick={() => run.choose(false)}
+            >
+              <img
+                src={course.path.theme === 'ocean' ? artUrls.beacon : artUrls.mainTrail}
+                alt=""
+              />
+            </button>
+          )}
         </div>
       )}
       {ready && showControls && <ManualControls run={run} travelling={travelling} />}

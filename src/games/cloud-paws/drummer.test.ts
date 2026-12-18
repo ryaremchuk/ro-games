@@ -105,7 +105,7 @@ describe('Bell robot', () => {
     const run = new CloudPawsRun(drummerCourse, undefined, 'manual')
     const fight = run.drummer!
     run.holdDirection('right', 1)
-    advanceUntil(run, () => run.position === arena.rightEdge)
+    advanceUntil(run, () => run.position > arena.stompAt + 0.25)
     run.releaseDirection('right')
     advanceUntil(run, () => fight.phase === 'opening' && !!run.footing)
     run.holdDirection('left', -1)
@@ -115,5 +115,14 @@ describe('Bell robot', () => {
     advanceUntil(run, () => fight.hits === 1)
     run.releaseJump('jump')
     expect(run.facing).toBe(-1)
+  })
+
+  it('walks off the visible edge of the arena and returns to the starting spot', () => {
+    const run = new CloudPawsRun(drummerCourse, undefined, 'manual')
+    run.holdDirection('left', -1)
+    advanceUntil(run, () => run.position < 0)
+    expect(run.footing).toBeNull()
+    advanceUntil(run, () => run.phase === 'restart')
+    expect(run.position).toBe(arena.spawn)
   })
 })

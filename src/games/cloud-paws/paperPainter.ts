@@ -1,4 +1,5 @@
 import { clamp, elevationAt, mix, smooth } from './course'
+import { manualCameraPosition } from './camera'
 import type { Motion, Track } from './course'
 import { GIFT_FLIGHT_SECONDS, INFLATE_SECONDS } from './run'
 import type { CloudPawsRun } from './run'
@@ -827,7 +828,7 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
       facing: run.facing,
       distance: run.strideDistance,
       time: run.age,
-      running: run.phase === 'running' && run.moving,
+      running: run.canMove && run.moving,
       airborne: !(footing || ride) || canopy > 0.1,
       reduced,
       ninja: run.outfit === 'ninja',
@@ -995,9 +996,12 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
     metres = (width / (width / height < 0.8 ? 4.67 : 5.67)) * mix(1, 0.6, bonusFocus)
     vertical = Math.min(height, width * 1.36)
     reduced = reducedMotion
-    camera = run.position
-    cameraY = run.cameraY
     const rewinding = run.phase === 'oops'
+    camera =
+      run.mode === 'manual'
+        ? manualCameraPosition(path, run.position, width / metres)
+        : run.position
+    cameraY = run.cameraY
     const t = run.rewindProgress
     const gliding = run.travel?.kind === 'parachute'
     const glideProgress = run.travelProgress
@@ -1008,7 +1012,7 @@ export function createPaperPainter(ctx: CanvasRenderingContext2D, run: CloudPaws
           ? Number(run.phaseAge >= INFLATE_SECONDS && t < 0.86)
           : smooth(run.phaseAge / INFLATE_SECONDS) * (1 - smooth((t - 0.71) / 0.29))
         : 0
-    anchor = run.phase === 'finish' ? 0.24 : run.mode === 'manual' ? 0.5 : 0.22
+    anchor = run.mode === 'manual' ? 0.5 : run.phase === 'finish' ? 0.24 : 0.22
     anchor = mix(anchor, 0.84, bonusFocus)
     if (lower && upper) {
       const focus =

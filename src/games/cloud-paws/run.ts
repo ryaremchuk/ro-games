@@ -147,6 +147,7 @@ export class CloudPawsRun {
   private jumpInput: string | null = null
   private climb: { route: WallClimb; step: number } | null = null
   private ninjaBonusDecided = false
+  private celebrated = false
   private readonly movement = new CloudPawsMovement()
   private fallLimit: number
   private saved: Location
@@ -194,6 +195,13 @@ export class CloudPawsRun {
 
   get moving(): boolean {
     return this.movement.moving
+  }
+
+  get canMove(): boolean {
+    return (
+      this.phase === 'running' ||
+      (this.phase === 'finish' && this.mode === 'manual' && !this.drummer)
+    )
   }
 
   get strideDistance(): number {
@@ -256,7 +264,7 @@ export class CloudPawsRun {
     this.mode = mode
     this.releaseControls()
     this.movement.clearJumpBuffer()
-    if (mode === 'manual' && (this.phase === 'climb' || this.ninjaChoice)) {
+    if (mode === 'manual' && (this.phase === 'climb' || this.phase === 'choice')) {
       this.climb = null
       this.enter('running', 'mode', controlHint[mode])
       return
@@ -267,7 +275,7 @@ export class CloudPawsRun {
   holdDirection(source: string, direction: HorizontalDirection): void {
     if (this.mode !== 'manual' || this.heldDirections.has(source)) return
     if (this.phase === 'ready' || this.phase === 'restart') this.startRunning()
-    if (this.phase !== 'running') return
+    if (!this.canMove) return
     this.heldDirections.set(source, direction)
     this.updateInputDirection()
   }
@@ -324,8 +332,7 @@ export class CloudPawsRun {
       this.startRunning()
       if (this.mode === 'auto') return
     }
-    if (this.phase !== 'running') return
-    if (this.position >= this.path.length) return
+    if (!this.canMove || (this.mode === 'auto' && this.position >= this.path.length)) return
     this.jumpInput = source
     const profile = this.path.zones[this.zoneIndex(this.position)].movement
     const airborne = !this.footing
@@ -361,7 +368,7 @@ export class CloudPawsRun {
       return
     }
     const choice = this.choice
-    if (this.phase !== 'choice' || !choice) return
+    if (!choice || (this.phase !== 'choice' && (this.mode !== 'manual' || !this.canMove))) return
     this.decided.add(choice)
     this.choice = null
     if (!detour) {
@@ -396,26 +403,25 @@ export class CloudPawsRun {
       this.effect.age += delta
       if (this.effect.age > 3.05) this.effect = null
     }
-    const running = this.phase === 'running'
+    const running = this.canMove
     if (this.phase === 'oops') {
       this.rewind()
     } else if (this.phase === 'travel') {
       this.moveJourney(delta)
-    } else if (this.phase === 'finish') {
-      this.updateParty(delta)
-      if (
-        this.drummer &&
-        this.phaseAge >= bellVictory.celebrate &&
-        this.phaseAge - delta < bellVictory.celebrate
-      ) {
-        this.notify({ signal: 'drummerRescue', announcement: 'Друзі на волі! Ура, Хмаролапе!' })
-      }
+    } else if (
+      this.phase === 'finish' &&
+      this.drummer &&
+      this.phaseAge >= bellVictory.celebrate &&
+      this.phaseAge - delta < bellVictory.celebrate
+    ) {
+      this.notify({ signal: 'drummerRescue', announcement: 'Друзі на волі! Ура, Хмаролапе!' })
     }
+    if (this.phase === 'finish' || this.giftFlight) this.updateParty(delta)
     if (running || this.mice.length || this.paperBirds.length) {
       const steps = Math.max(1, Math.ceil(delta * 120))
       const step = delta / steps
       for (let i = 0; i < steps; i++) {
-        if (running && this.phase === 'running') this.move(step, this.age - delta + step * (i + 1))
+        if (running && this.canMove) this.move(step, this.age - delta + step * (i + 1))
         this.moveMice(step)
         for (const bird of this.paperBirds) bird.advance(step, this.position, this.mice)
       }
@@ -479,9 +485,12 @@ export class CloudPawsRun {
   }
 
   private enter(phase: Phase, signal: RunSignal, announcement: string): void {
-    if (phase !== 'running') this.clearJumpInput()
-    if (phase !== 'running' && phase !== 'travel') this.releaseDirections()
     this.phase = phase
+    if (!this.canMove) {
+      this.clearJumpInput()
+      if (phase !== 'travel') this.releaseDirections()
+    }
+    if (phase !== 'choice' && phase !== 'running') this.choice = null
     this.phaseAge = 0
     this.notify({ signal, announcement })
   }
@@ -683,6 +692,23 @@ export class CloudPawsRun {
     }
   }
 
+  private updateManualFork(): void {
+    const nearby =
+      this.path === this.course.path
+        ? (this.course.adventures.find(({ at }) => {
+            const bed = this.trackAt(at)
+            return (
+              bed &&
+              Math.abs(this.position - at) < 0.65 &&
+              Math.abs(this.altitude - elevationAt(bed, at)) < 0.32
+            )
+          }) ?? null)
+        : null
+    if (nearby === this.choice) return
+    this.choice = nearby
+    this.notify({ signal: 'choice', announcement: nearby ? forks[nearby.kind].label : undefined })
+  }
+
   private move(delta: number, time: number): void {
     if (this.drummer) {
       this.moveInArena(delta, this.drummer)
@@ -693,27 +719,23 @@ export class CloudPawsRun {
     const direction = manual ? this.inputDirection * this.path.direction : 1
     const zone = this.path.zones[this.zoneIndex(before)]
     const fork =
-      direction > 0 && this.path === this.course.path
+      !manual && direction > 0 && this.path === this.course.path
         ? this.course.adventures.find(
             (adventure) => adventure.at >= before && !this.decided.has(adventure),
           )
         : undefined
     const approach = fork ? mix(0.34, 1, smooth((fork.at - before) / 0.61)) : 1
     const step = this.movement.horizontalStep(delta, direction, manual, zone.movement)
-    const bonusGlide = this.path.ninjaBonus?.glide
-    // The costume shelf extends to the left of the ground-level starting point.
-    const leftEdge =
-      bonusGlide && (before < 0 || this.altitude >= elevationAt(bonusGlide.from, before) - 0.018)
-        ? bonusGlide.from.start
-        : 0
-    const next = Math.max(leftEdge, Math.min(this.path.length, before + step * approach))
+    const next = manual
+      ? before + step
+      : Math.min(Math.max(this.path.length, before), before + step * approach)
     const climb = manual ? undefined : this.approachClimb(next)
     const hop = climb?.route[climb.step]
     const climbAt = hop ? Math.max(before, hop.at) : next
     const position = Math.min(next, fork?.at ?? next, climbAt)
     const profile = this.path.zones[this.zoneIndex(position)].movement
     this.movement.moveTo(position, this.path.direction)
-    this.movement.followTerrain(delta, this.path.tracks, profile)
+    this.movement.followTerrain(delta, this.path.tracks, profile, before)
     if (this.takeNinjaCostume()) return
     if (climb && position === climbAt && this.footing === hop?.from) {
       this.climb = climb
@@ -741,6 +763,9 @@ export class CloudPawsRun {
     const crossedBack = (at: number) => position < at && at <= before
     const authoredMotion = this.path.motions?.find((item) => {
       if (item.kind === 'paperSlide') {
+        if (manual) {
+          return before <= item.at && item.at < position && this.footing === item.from
+        }
         const height = this.altitude - elevationAt(item.from, item.at)
         // Catch jumps over the lip while keeping the route underneath open.
         return (
@@ -773,7 +798,7 @@ export class CloudPawsRun {
         announcement: 'Пружний гриб підкинув Хмаролапа через провалля!',
       })
     }
-    if (this.movement.finishStep(delta, profile, position < this.path.length)) {
+    if (this.movement.finishStep(delta, profile, manual || position < this.path.length)) {
       if (this.path.seaLife) this.seaLife?.pulse(this.position, this.age, false)
       this.notify({ signal: 'jump' })
     }
@@ -804,7 +829,11 @@ export class CloudPawsRun {
       return
     }
     const outfit = this.path.outfit
-    if (outfit && crossed(outfit.at) && this.outfit !== outfit.wear) {
+    if (
+      outfit &&
+      (crossed(outfit.at) || (manual && crossedBack(outfit.at))) &&
+      this.outfit !== outfit.wear
+    ) {
       this.outfit = outfit.wear
       this.notify({ signal: 'outfit', announcement: outfit.message })
     }
@@ -820,6 +849,12 @@ export class CloudPawsRun {
       }
     }
     this.findCollectibles()
+    if (manual) this.updateManualFork()
+    if (this.phase === 'finish') {
+      if (manual && position < this.path.length - 0.65)
+        this.enter('running', 'mode', controlHint.manual)
+      return
+    }
     if (position < this.path.length || !this.footing) return
     if (this.adventure) {
       this.startJourney(
@@ -832,9 +867,12 @@ export class CloudPawsRun {
       const greeting = this.bag.length
         ? 'Друзі чекають на гостинці!'
         : 'Друзі раді бачити Хмаролапа!'
+      const signal = this.celebrated ? 'transfer' : 'finish'
+      if (manual && !this.celebrated) this.saved = this.location()
+      this.celebrated = true
       this.enter(
         'finish',
-        'finish',
+        signal,
         finale === 'lanternParty'
           ? 'Маяк засвітився! Місто вітає Хмаролапа!'
           : finale === 'paperParty'
@@ -879,13 +917,19 @@ export class CloudPawsRun {
     const direction = manual ? this.inputDirection : Math.sign(remaining)
     const step = this.movement.horizontalStep(delta, direction, manual, profile)
     const distance = manual ? step : direction * Math.min(Math.abs(step), Math.abs(remaining))
-    this.movement.moveTo(Math.max(0, Math.min(arena.rightEdge, this.position + distance)), 1)
+    const before = this.position
+    this.movement.moveTo(before + distance, 1)
     this.movement.followTerrain(
       delta,
       drummer.buttonActive ? openedTracks : this.path.tracks,
       profile,
+      before,
     )
 
+    if (this.altitude < this.fallLimit) {
+      this.lose('Хмаролап зісковзнув із помосту.')
+      return
+    }
     const contact = drummer.resolve(this.position, this.altitude, this.footing)
     if (contact === 'victory') {
       this.enter('finish', 'finish', 'Усі три лампи світяться! Дзвін опускається.')
@@ -909,6 +953,7 @@ export class CloudPawsRun {
   }
 
   private canBoard(motion: Motion, bed: Track, at: number): boolean {
+    if (this.mode === 'manual') return this.footing === bed
     const clearance = ['bubble', 'fold', 'lift', 'whale'].includes(motion.kind) ? 0.64 : 0.34
     return Math.abs(this.altitude - elevationAt(bed, at)) < clearance
   }

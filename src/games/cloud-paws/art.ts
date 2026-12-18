@@ -103,7 +103,7 @@ export function stageArtUrls(
   encounter?: Course['encounter'],
 ): Partial<typeof artUrls> {
   if (encounter === 'drummer') {
-    const { body, paw, foot, wing, blue, spark } = sharedArt
+    const { body, paw, foot, wing, blue, spark, cloud, balloon } = sharedArt
     return {
       body,
       paw,
@@ -111,6 +111,8 @@ export function stageArtUrls(
       wing,
       blue,
       spark,
+      cloud,
+      balloon,
       bear,
       bearJoy,
       turtle,

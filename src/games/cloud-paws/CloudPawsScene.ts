@@ -118,6 +118,7 @@ export default class CloudPawsScene extends Phaser.Scene {
       mode: this.run.mode,
       path: this.run.path.id,
       altitude: this.run.altitude,
+      footing: this.run.footing?.id,
       progress: this.run.travelProgress,
       travel: this.run.travel?.kind,
       avatar: this.run.avatar,
@@ -148,7 +149,7 @@ export default class CloudPawsScene extends Phaser.Scene {
     if (event.repeat || event.defaultPrevented) return
     if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
     event.preventDefault()
-    if (this.run.phase === 'finish') this.run.give()
+    if (this.run.phase === 'finish' && !this.run.canMove) this.run.give()
     else this.run.pressJump('keyboard:' + event.code)
   }
 

@@ -6,6 +6,7 @@ import { arena, bellVictory, button, buttonHeight } from './drummer'
 import type { DrummerFight } from './drummer'
 import { createDrummerFace } from './drummerFace'
 import { createDrummerFireworks } from './drummerFireworks'
+import { INFLATE_SECONDS } from './run'
 import type { CloudPawsRun } from './run'
 
 const friends = [
@@ -402,16 +403,17 @@ export function createDrummerPainter(
     mat.addColorStop(0, '#554758')
     mat.addColorStop(1, '#2d2438')
     ctx.fillStyle = mat
-    ctx.fillRect(0, floor, width, height - floor)
+    const floorWidth = unit * arena.width
+    ctx.fillRect(left, floor, floorWidth, height - floor)
     if (fabric) {
       ctx.save()
       ctx.globalAlpha *= 0.24
       ctx.fillStyle = fabric
-      ctx.fillRect(0, floor, width, height - floor)
+      ctx.fillRect(left, floor, floorWidth, height - floor)
       ctx.restore()
     }
     ctx.fillStyle = '#806b7e'
-    ctx.fillRect(0, floor, width, Math.max(3, unit * 0.055))
+    ctx.fillRect(left, floor, floorWidth, Math.max(3, unit * 0.055))
     fireworks(width, height, cheerAge, reduced)
     ctx.save()
     ctx.translate(left, floor)
@@ -463,9 +465,13 @@ export function createDrummerPainter(
       reduced || cheerAge < 0
         ? 0
         : Math.max(0, Math.sin(cheerAge * 8)) * 0.32 * (1 - clamp((cheerAge - 1.8) / 2))
+    const saving = run.phase === 'oops'
+    const rescue = saving
+      ? smooth(run.phaseAge / (INFLATE_SECONDS + 0.15)) * smooth((1 - run.rewindProgress) / 0.2)
+      : 0
     hero({
-      x: left + run.position * unit,
-      feet: floor - (run.altitude + heroCheer) * unit,
+      x: mix(left + run.position * unit, width / 2, rescue),
+      feet: mix(floor - (run.altitude + heroCheer) * unit, height * 0.55, rescue),
       height: 0.91 * unit,
       pixelsPerUnit: unit,
       running: run.moving,
@@ -478,6 +484,7 @@ export function createDrummerPainter(
       distance: run.strideDistance,
       direction: run.facing,
       form: run.avatar,
+      inflate: saving ? run.phaseAge / INFLATE_SECONDS : undefined,
     })
   }
 }

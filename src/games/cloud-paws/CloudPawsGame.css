@@ -414,6 +414,15 @@
   background: radial-gradient(ellipse at 30% 20%, #e7f5ee, #95c0b4);
 }
 
+.cloud-paws-stage[data-manual] .cloud-paws-fork,
+.cloud-paws-stage[data-manual]:has(.cloud-paws-manual-controls) .cloud-paws-actions {
+  bottom: calc(max(15px, env(safe-area-inset-bottom), 4.5vmin) + clamp(62px, 12vmin, 100px) + 8px);
+}
+
+.cloud-paws-stage[data-manual] .cloud-paws-fork-tile {
+  width: clamp(62px, 13vmin, 100px);
+}
+
 .cloud-paws-ninja-icon {
   position: relative;
   width: 54%;

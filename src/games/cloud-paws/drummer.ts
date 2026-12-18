@@ -5,7 +5,6 @@ export const arena = {
   width: 11.3,
   spawn: 4.3,
   dodgeAt: 5,
-  rightEdge: 7.5,
   stompAt: 8.4,
   goal: 3,
 } as const

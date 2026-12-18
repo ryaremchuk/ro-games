@@ -201,7 +201,12 @@ export class CloudPawsMovement {
     return gravity
   }
 
-  followTerrain(delta: number, tracks: readonly Track[], profile: MovementProfileOverride): void {
+  followTerrain(
+    delta: number,
+    tracks: readonly Track[],
+    profile: MovementProfileOverride,
+    previousPosition = this.position,
+  ): void {
     const at = this.position
     if (this.footing && !contains(this.footing, at)) {
       this.footing =
@@ -233,7 +238,8 @@ export class CloudPawsMovement {
     for (const piece of tracks) {
       if (!contains(piece, at)) continue
       const height = elevationAt(piece, at)
-      if (previous >= height - 0.018 && this.altitude <= height && height > landingHeight) {
+      const previousHeight = elevationAt(piece, previousPosition)
+      if (previous >= previousHeight - 0.018 && this.altitude <= height && height > landingHeight) {
         landing = piece
         landingHeight = height
       }
