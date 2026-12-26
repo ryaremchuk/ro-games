@@ -11,7 +11,7 @@ const petal = [
   '#ff9065',
   '#fff2bf',
 ]
-const grass = ['#489b56', '#88b43d', '#629a37', '#2c8363', '#a5ca4a', '#508b3d']
+const grass = ['#5daf7a', '#a8c768', '#76ab58', '#399677', '#b3ce67', '#6aa85c']
 const moss = ['#328182', '#4e6a94', '#73ad9c', '#2e6380', '#6d6faa', '#6eb0bb']
 const hash = (i: number) => Math.abs(sin(674.34 * i + 23.12) * 3981.21) % 1
 export function flower(l: Loom, x: number, y: number, z: number, k: number, t: number, i: number) {
@@ -73,6 +73,7 @@ export function verge(
   t: number,
   night: boolean,
 ) {
+  if (!l.inView(x + side * 2.88, y + 0.35, z, 1.65)) return
   const g = -z * 2 + side * 0.5,
     tones = night ? moss : grass
   const q = hash(g)
@@ -128,11 +129,12 @@ export function verge(
     }
 }
 export function crown(l: Loom, x: number, y: number, z: number, t: number, id: number) {
+  if (!l.inView(x, y + 2.6, z, 6.7)) return
   const p = l.shape.bind(l)
   const palette =
     id % 5 === 1
       ? ['#ca4e56', '#ea725c', '#ff9870', '#e86669']
-      : ['#388056', '#79ac3e', '#8cb63f', '#47944f']
+      : ['#408363', '#82b35e', '#9eba63', '#579e6b']
   p('stick', '#784930', x, y + 1, z, 0.31, 3.54, 0.31)
   for (let j = 0; j < 7; j++) {
     const a = j * 2.4 + id

@@ -26,6 +26,7 @@
   border-radius: 20%;
 }
 .wind-meter {
+  contain: layout style;
   position: absolute;
   top: calc(var(--game-controls-top, 12px) + 14px);
   left: 50%;
