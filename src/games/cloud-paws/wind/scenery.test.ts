@@ -1,11 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { DoubleSide, Matrix4, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import {
+  DoubleSide,
+  Matrix4,
+  MeshBasicMaterial,
+  PerspectiveCamera,
+  Raycaster,
+  Vector3,
+} from 'three'
 import { Journey, branches, holeSize, holes, length, rings } from './journey'
 import { bend, hill, landscape, road } from './scenery'
 import { details } from './details'
 import { Loom } from './felt'
 
 describe('Wind garden scenery', () => {
+  it('keeps a passing prop until it clears the camera and restores it after a turn', () => {
+    const loom = new Loom(new MeshBasicMaterial())
+    const cam = new PerspectiveCamera(48, 1, 0.08, 172)
+    function frame() {
+      loom.begin()
+      loom.frame(cam)
+      loom.shape('egg', '#ffffff', 0, 0, 0, 1)
+      loom.shape('leaf', '#ffffff', 0, 0, -28, 0.18)
+      loom.end()
+    }
+    cam.position.z = 1
+    frame()
+    expect(loom.batches.egg.count).toBe(1)
+    expect(loom.batches.sprig.count).toBe(1)
+    cam.position.z = -6
+    frame()
+    expect(loom.batches.egg.visible).toBe(false)
+    cam.rotation.y = Math.PI
+    frame()
+    expect(loom.batches.egg.count).toBe(1)
+    expect(loom.batches.sprig.visible).toBe(false)
+  })
+
   it('puts the visible road lips at the same coordinates as both collision edges', () => {
     for (const route of ['garden', 'forest'] as const) {
       const surface = road(route, new MeshBasicMaterial({ side: DoubleSide }))

@@ -4,7 +4,7 @@ import tile from './thread.webp'
 export async function textile() {
   const tex = await new T.TextureLoader().loadAsync(tile)
   tex.wrapS = tex.wrapT = T.RepeatWrapping
-  tex.anisotropy = 4
+  tex.anisotropy = 2
   return tex
 }
 
@@ -44,11 +44,18 @@ export function fabric(
           '#include <color_fragment>',
           `
    #include <color_fragment>
-   vec3 weights=pow(abs(normalize(pileNormal)),vec3(4.));
-   weights/=dot(weights,vec3(1.));
+
    vec3 coord=surface*${kind === 'toy' ? '1.46' : road ? '.336' : '.419'};
+   ${
+     road || kind === 'water'
+       ? 'vec3 yarn=texture2D(fibre,coord.xz).rgb;'
+       : `
+   vec3 weights=pileNormal*pileNormal;
+   weights*=weights;
+   weights/=max(.000001,dot(weights,vec3(1.)));
    vec3 yarn=texture2D(fibre,coord.xz).rgb*weights.y+
-       texture2D(fibre,coord.xy).rgb*weights.z+texture2D(fibre,coord.zy).rgb*weights.x;
+       texture2D(fibre,coord.xy).rgb*weights.z+texture2D(fibre,coord.zy).rgb*weights.x;`
+   }
    float tuft=${road ? 'dot(yarn,vec3(.18,.72,.10))' : 'dot(yarn,vec3(.72,.06,.22))'};
    ${
      kind === 'earth'
@@ -88,7 +95,7 @@ export function fabric(
        : ''
    }
    float dye=texture2D(fibre,surface.xz*.052+surface.y*.09).b;
-   diffuseColor.rgb *= clamp(1.+(tuft-.5)*1.34+(dye-.5)*.34,.38,1.58);
+   diffuseColor.rgb *= clamp(1.+(tuft-.5)*.99+(dye-.5)*.22,.57,1.43);
    ${
      kind === 'linen'
        ? `float panel=fract(-surface.z*.25);
@@ -103,14 +110,14 @@ export function fabric(
    #include <normal_fragment_maps>
    vec3 beforeNap=normal;
    vec2 bump=vec2(dFdx(tuft),dFdy(tuft));
-   normal=normalize(normal+vec3(-bump* .59,0.));
+   normal=normalize(normal+vec3(-bump* .37,0.));
   `,
         )
         .replace(
           '#include <opaque_fragment>',
           `
    vec3 wo=normalize(vViewPosition);
-   float rim=pow(1.-abs(dot(beforeNap,wo)),3.);
+   float rim=pow(max(0.,1.-abs(dot(beforeNap,wo))),3.);
    float backLight=clamp(dot(beforeNap,normalize(vec3(-.65,.48,-.42))),.0,1.);
    outgoingLight+=rim*(.08+.42*diffuseColor.rgb)*(.28+backLight*1.48)*(.35+tuft*1.6);
    outgoingLight+=.12*backLight*diffuseColor.rgb;
@@ -151,6 +158,30 @@ function patch(tick: boolean) {
     curveSegments: 6,
   })
 }
+// A stuffed, four-point collectible. A curved profile keeps the little
+// sparkle legible against sunlit paths even at tablet scale.
+function star() {
+  const s = new T.Shape()
+  s.moveTo(0, 0.92)
+  for (let i = 0; i < 4; i++) {
+    const a = (-i * Math.PI) / 2
+    const point = (x: number, y: number): [number, number] => [
+      x * Math.cos(a) - y * Math.sin(a),
+      x * Math.sin(a) + y * Math.cos(a),
+    ]
+    s.bezierCurveTo(...point(0.2, 0.92), ...point(0.18, 0.4), ...point(0.39, 0.28))
+    s.bezierCurveTo(...point(0.59, 0.14), ...point(0.92, 0.18), ...point(0.92, 0))
+  }
+  s.closePath()
+  return new T.ExtrudeGeometry(s, {
+    depth: 0.14,
+    bevelSize: 0.06,
+    bevelThickness: 0.1,
+    bevelSegments: 2,
+    curveSegments: 4,
+  })
+}
+
 function glowDisc() {
   const mat = new T.ShaderMaterial({
     transparent: true,
@@ -167,12 +198,16 @@ function glowDisc() {
   return mat
 }
 type Shape =
+  | 'star'
   | 'light'
   | 'arrow'
   | 'check'
   | 'leaf'
   | 'egg'
   | 'bud'
+  | 'small'
+  | 'sprig'
+  | 'distant'
   | 'stick'
   | 'box'
   | 'cone'
@@ -195,6 +230,24 @@ export const cream = '#fff0bc',
   plum = '#442438'
 export class Loom {
   group = new T.Group()
+  private camera?: T.PerspectiveCamera
+  private readonly frustum = new T.Frustum()
+  private readonly clip = new T.Matrix4()
+  private readonly bound = new T.Sphere()
+  // Test a whole flower bed or tree before building individual petals and stitches.
+  inView(x: number, y: number, z: number, radius: number) {
+    if (!this.camera) return true
+    this.bound.center.set(x, y, z)
+    this.bound.radius = radius
+    return this.frustum.intersectsSphere(this.bound)
+  }
+  frame(camera: T.PerspectiveCamera) {
+    camera.updateMatrixWorld()
+    this.camera = camera
+    this.frustum.setFromProjectionMatrix(
+      this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    )
+  }
   batches: Record<Shape, T.InstancedMesh>
   constructor(felt: T.Material) {
     const basic = new T.MeshBasicMaterial()
@@ -212,11 +265,15 @@ export class Loom {
     leaf.side = T.DoubleSide
     leaf.onBeforeCompile = felt.onBeforeCompile
     this.batches = {
+      star: batch(star(), 32, false),
       light: batch(new T.PlaneGeometry(2, 2), 128, true, glowDisc()),
       arrow: batch(patch(false), 96, false),
       check: batch(patch(true), 8, false),
       leaf: batch(leafGeometry(), 4500, true, leaf),
       egg: batch(new T.SphereGeometry(1, 20, 14), 1800),
+      distant: batch(new T.SphereGeometry(1, 12, 8), 1800),
+      small: batch(new T.SphereGeometry(1, 6, 4), 7800),
+      sprig: batch(leafGeometry(3, 2), 4500, true, leaf),
       bud: batch(new T.SphereGeometry(1, 10, 8), 6000),
       stick: batch(new T.CylinderGeometry(1, 1, 1, 8), 2200),
       box: batch(new T.BoxGeometry(), 3600),
@@ -226,10 +283,14 @@ export class Loom {
       halo: batch(new T.TorusGeometry(1, 0.026, 6, 36), 100, false),
     }
     this.batches.light.castShadow = false
+    this.batches.small.castShadow = false
+    this.batches.distant.castShadow = false
+    this.batches.sprig.castShadow = false
     this.batches.bud.castShadow = false
     this.batches.leaf.castShadow = false
   }
   begin() {
+    this.camera = undefined
     for (const m of Object.values(this.batches)) m.count = 0
   }
   end() {
@@ -267,6 +328,22 @@ export class Loom {
     ry = 0,
     rx = 0,
   ) {
+    if (this.camera) {
+      // Keep a margin for stems, large curved meshes and off-screen shadow casters.
+      const span = Math.max(w, h, d)
+      const fine = type === 'bud' || type === 'leaf' || type === 'glow'
+      if (!this.inView(x, y, z, span * 1.48 + (fine ? 0.25 : 3.5))) return
+      if (fine || type === 'egg') {
+        const depth = this.frustum.planes[5].distanceToPoint(this.bound.center)
+        if (fine && span < depth * 0.0011) return
+        if (type === 'leaf' && span < depth * 0.055) type = 'sprig'
+        if (type === 'bud' && span < depth * 0.021) type = 'small'
+        if (type === 'egg') {
+          if (span < depth * 0.012) type = 'small'
+          else if (depth > 26 || span < depth * 0.045) type = 'distant'
+        }
+      }
+    }
     pos.set(x, y, z)
     size.set(w, h, d)
     rot.setFromEuler(angles.set(rx, ry, rz, 'YXZ'))
@@ -282,21 +359,21 @@ export class Loom {
 }
 
 // A curled, cupped leaf, with a raised midrib. Local Y follows the stem.
-function leafGeometry() {
+function leafGeometry(rows = 7, cols = 4) {
   const p: number[] = [],
     idx: number[] = []
-  for (let j = 0; j <= 7; j++) {
-    const f = j / 7,
+  for (let j = 0; j <= rows; j++) {
+    const f = j / rows,
       span = Math.sin(f * Math.PI) ** 0.68
-    for (let c = 0; c < 5; c++) {
-      const x = c * 0.5 - 1
+    for (let c = 0; c <= cols; c++) {
+      const x = (2 * c) / cols - 1
       p.push(
         x * span + 0.17 * f * f,
         f,
         0.24 * span * Math.abs(x) + 0.44 * f * f - 0.1 * Math.sin(f * 5),
       )
-      const k = j * 5 + c
-      if (c && j) idx.push(k - 6, k - 5, k, k - 6, k, k - 1)
+      const k = j * (cols + 1) + c
+      if (c && j) idx.push(k - cols - 2, k - cols - 1, k, k - cols - 2, k, k - 1)
     }
   }
   const g = new T.BufferGeometry()

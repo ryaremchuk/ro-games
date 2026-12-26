@@ -33,7 +33,7 @@ export function road(route: Route, material: T.Material) {
   const vs: number[] = [],
     cs: number[] = [],
     idx: number[] = []
-  const path = route === 'garden' ? '#e7ac69' : route === 'river' ? '#257b96' : '#78619c'
+  const path = route === 'garden' ? '#edb983' : route === 'river' ? '#257b96' : '#78619c'
   const edge = route === 'garden' ? '#a9c85a' : route === 'river' ? '#50b8c1' : '#488d97'
   const gaps = holes(route)
   for (let d = -8; d < length(route) + (route === 'river' ? 3 : 8); d += 0.5) {
@@ -72,7 +72,7 @@ export function road(route: Route, material: T.Material) {
   m.receiveShadow = true
   return m
 }
-const foliage = ['#99c64c', '#56ad62', '#b6d359', '#4eaa78']
+const foliage = ['#9fc664', '#66b675', '#c0d679', '#65b18b']
 const lilac = ['#7d71ce', '#4aa4ac', '#be68bd', '#7997cd']
 const warm = '#ffde82'
 function windmill(l: Loom, x: number, y: number, z: number, k: number, t: number) {
@@ -195,10 +195,12 @@ function windmill(l: Loom, x: number, y: number, z: number, k: number, t: number
   for (const i of [-1, 1]) p('bud', wood, x + i * 0.095 * k, y + 3.1 * k, z + 1.693 * k, 0.055 * k)
 }
 function mushroom(l: Loom, x: number, y: number, z: number, k: number, t: number, c: string) {
+  if (!l.inView(x, y + k, z, 2 * k + 2)) return
   const cap = y + k * (1.66 + sin(t * 2 + x) * 0.059)
   l.shape('egg', '#e6cbcd', x, y + k * 0.74, z, k * 0.29, k, k * 0.3)
   l.shape('egg', c, x, cap, z, k * 1.12, k * 0.62, k * 1.12)
   l.shape('glow', '#ffd6ab', x, cap - 0.28 * k, z, k * 0.989, k * 0.128, k * 0.989)
+  if (!l.inView(x, cap, z, k * 1.5)) return
   for (let i = 0; i < 16; i++) {
     const a = (i * PI) / 8
     l.shape(
@@ -664,18 +666,13 @@ export function landscape(l: Loom, game: Journey) {
   ) {
     if (game.collected.has(game.key(a))) continue
     const y = hill(route, a) + 0.86 + sin(t * 3 + a) * 0.1
-    for (let j = 0; j < 2; j++)
-      p(
-        'glow',
-        j ? warm : '#fff3a6',
-        bend(route, a),
-        y,
-        -a,
-        j ? 0.284 : 0.094,
-        j ? 0.085 : 0.34,
-        0.103,
-        0.14 * sin(t * 3),
-      )
+    const x = bend(route, a),
+      roll = 0.13 * sin(t * 2 + a)
+    const spin = 0.32 * sin(2.6 * t + a)
+    p('light', '#ffae38', x, y, -a - 0.15, 0.62, 0.66)
+    p('star', '#ea9034', x, y, -a, 0.33, 0.39, 0.28, roll, spin)
+    p('star', '#fff1a2', x, y, -a + 0.064, 0.259, 0.31, 0.28, roll, spin)
+    p('glow', '#fffde1', x - 0.045, y + 0.058, -a + 0.15, 0.058)
   }
   // Fireflies, monarchs and little neighbours in the verge.
   for (let v = k - rear(game); v < k + 60; v++) {

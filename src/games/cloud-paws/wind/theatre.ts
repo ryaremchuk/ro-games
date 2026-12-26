@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { residents } from './friends'
 import ladyURL from './lady.glb?url'
@@ -9,16 +10,17 @@ import balloonURL from './balloon.glb?url'
 import { Journey, clamp, ease, hubs, length } from './journey'
 import type { Route } from './journey'
 import { fabric, Loom, textile, coral, gold, cream, teal, wood } from './felt'
+import { Pacing } from './pacing'
 import { lens } from './lens'
 import { details } from './details'
 import { landscape, bend, hill, road, tangent } from './scenery'
 
 const { sin, cos, PI } = Math
 const palettes: Record<Route, [number, number, number, number, number]> = {
-  garden: [0x469cdf, 0xbbe5fa, 0xffe3ac, 0xd7e3ff, 0xafd6ef],
-  whale: [0x3580d0, 0xffddbe, 0xffdeac, 0xffd4bc, 0xeccab8],
+  garden: [0x69b5e5, 0xffeddb, 0xffe7c8, 0xfff0ed, 0xffecd9],
+  whale: [0x679edf, 0xffdbca, 0xffe7c6, 0xffdfd8, 0xf2d2c5],
   balloon: [0x775fa8, 0xffad79, 0xffac63, 0xffbd92, 0xffdae2],
-  forest: [0x292052, 0x8464b4, 0xfab3ff, 0xa2b5ff, 0x624e98],
+  forest: [0x372856, 0x997cc8, 0xffbfd7, 0xbccafa, 0x8975b3],
   river: [0x142853, 0x3f90b8, 0xffd197, 0x86bdff, 0x39739d],
 }
 const v = new T.Vector3()
@@ -33,6 +35,46 @@ function clear(root: T.Object3D) {
     }
   })
   for (const m of materials) m.dispose()
+}
+// The glTF exporter splits each rigid part by dye. Batch those pieces with
+// vertex colours, keeping each animated pivot (including eyes and legs) intact.
+function stitch(root: T.Group, cloth: T.MeshLambertMaterial) {
+  const parents: T.Group[] = []
+  root.traverse((o) => {
+    if (o instanceof T.Group) parents.push(o)
+  })
+  for (const parent of parents) {
+    const parts = parent.children.filter(
+      (part): part is T.Mesh<T.BufferGeometry, T.MeshStandardMaterial> =>
+        part instanceof T.Mesh &&
+        !part.children.length &&
+        part.material instanceof T.MeshStandardMaterial &&
+        part.material.emissive.getHex() === 0 &&
+        part.material.side === T.FrontSide &&
+        part.position.lengthSq() === 0 &&
+        part.quaternion.w === 1 &&
+        part.scale.x === 1 &&
+        part.scale.y === 1 &&
+        part.scale.z === 1,
+    )
+    if (parts.length < 2) continue
+    const pieces = parts.map(({ geometry, material }) => {
+      const g = geometry.clone()
+      const colors = new T.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3)
+      for (let i = 0; i < colors.count; i++) material.color.toArray(colors.array, i * 3)
+      g.setAttribute('color', colors)
+      return g
+    })
+    const geometry = mergeGeometries(pieces)
+    if (!geometry) continue
+    const fused = new T.Mesh(geometry, cloth)
+    parent.remove(...parts)
+    parent.add(fused)
+    for (const p of parts) {
+      p.geometry.dispose()
+      p.material.dispose()
+    }
+  }
 }
 export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: AbortSignal) {
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -82,10 +124,14 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
     roads.set(r, m)
   }
   const clothing = new Map<T.MeshStandardMaterial, T.MeshLambertMaterial>()
+  const cloth = fabric(tex, 0xffffff, 'toy')
+  cloth.vertexColors = true
   for (const root of models) {
+    stitch(root, cloth)
     root.traverse((o) => {
       if (!(o instanceof T.Mesh)) return
       o.castShadow = o.receiveShadow = true
+      if (o.material === cloth) return
       const old = o.material as T.MeshStandardMaterial
       if (!clothing.has(old)) {
         const m = fabric(tex, old.color, 'toy')
@@ -113,7 +159,7 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
    void main(){vec3 r=normalize(ray);
     float sun=max(0.,dot(r,normalize(vec3(-.36,.16,-1.))));
     vec3 c=mix(horizon,zenith,smoothstep(-.19,.16,r.y));
-    c+=vec3(1.,.74,.28)*(.35*pow(sun,37.)+smoothstep(.9979,.9982,sun));
+    c+=vec3(1.,.71,.38)*(.36*pow(sun,24.)+.45*pow(sun,180.)+smoothstep(.9972,.9986,sun));
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
    }`,
@@ -123,7 +169,9 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
   const sun = new T.DirectionalLight(0xfff0d2, 2.08),
     fill = new T.HemisphereLight(0xfff6ee, 0xffc7b6, 1.94)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1536, 1536)
+  sun.shadow.mapSize.set(1024, 1024)
+  sun.shadow.radius = 1.4
+  sun.shadow.intensity = 0.84
   Object.assign(sun.shadow.camera, {
     left: -12,
     right: 12,
@@ -138,15 +186,19 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
   scene.add(fill, sun, sun.target)
   const lamps = [new T.PointLight(0xff9442, 0, 7), new T.PointLight(0x6afcff, 0, 7)]
   scene.add(...lamps)
-  let quality = 1,
-    frames = 0,
-    windowTime = 0
+  const pacing = new Pacing()
   const fog = (scene.fog = new T.Fog(0xfff6ef, 16, 83))
   function resize() {
     const w = canvas.clientWidth || 1,
       h = canvas.clientHeight || 1
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2, Math.sqrt(2300000 / (w * h))) * quality)
-    renderer.setSize(w, h, false)
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(1750000 / (w * h))) * pacing.scale
+    if (
+      canvas.width === Math.floor(w * ratio) &&
+      canvas.height === Math.floor(h * ratio) &&
+      camera.aspect === w / h
+    )
+      return
+    renderer.setDrawingBufferSize(w, h, ratio)
     camera.aspect = w / h
     film.resize()
   }
@@ -167,18 +219,8 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
     named(model, 'tail').rotation.x = 0.23 * cos(2.7 * t)
   }
   function draw(dt: number) {
-    // Only step down after a sustained slowdown. First frames include shader warmup.
-    if (dt > 0 && dt <= 0.125 && game.time > 0.8) {
-      frames++
-      windowTime += dt
-      if (frames >= 60 || (frames >= 12 && windowTime > 1.04)) {
-        if (windowTime / frames > 0.036 && quality > 0.69) {
-          quality *= 0.82
-          resize()
-        }
-        windowTime = frames = 0
-      }
-    }
+    // Preserve the outgoing render target until the portal has opened.
+    if (game.age > 0.85 && pacing.sample(dt)) resize()
     const { time: t, route: r, distance: d, phase, age, air } = game
     clock.value = t
     const x = bend(r, d),
@@ -200,12 +242,13 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
     sky.material.uniforms.zenith.value.setHex(top)
     sky.material.uniforms.horizon.value.setHex(bottom)
     fog.color.setHex(mist)
-    fog.far = night ? 48 : air ? 94 : 75
+    fog.near = night ? 10 : 12
+    fog.far = night ? 51 : air ? 88 : 69
     fill.color.setHex(hem)
-    fill.intensity = night ? 1.89 : 1.45
-    fill.groundColor.setHex(night ? 0xad82bb : 0xffb484)
+    fill.intensity = night ? 1.88 : 1.62
+    fill.groundColor.setHex(night ? 0xb596cc : 0xf7bfa7)
     sun.color.setHex(direct)
-    sun.intensity = night ? 1.62 : 2.97
+    sun.intensity = night ? 1.56 : 2.57
     sun.position.set(x - (air ? 10 : 7), y + (r === 'balloon' ? 6 : 12), z + (air ? -12 : -10))
     sun.target.position.set(x, y, z - 5)
     lamps.forEach((light, i) => {
@@ -219,13 +262,11 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
       light.color.setHex(i ? 0x6afcff : 0xff9442)
       const u = Math.round((d + i * 4) / 8) * 8 - i * 4
       light.position.set(bend(r, u) + (i ? 2 : -2), hill(r, u) + 1.15, -u)
-      light.intensity = night ? 15 * cos(((d - u) * PI) / 8) ** 2 : 0
+      light.intensity = night ? 12 * cos(((d - u) * PI) / 8) ** 2 : 0
     })
     for (const [key, m] of roads) m.visible = r === key
     loom.begin()
-    landscape(loom, game)
     neighbours(game)
-    details(loom, game)
     // A pair of real 3D boarding docks, sharing the same rig as the ride.
     const atDock = r === 'garden' && Math.abs(d - hubs[0]) < 46
     whale.visible = atDock || r === 'whale'
@@ -463,7 +504,6 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
         )
       }
     }
-    loom.end()
     const portrait = clamp((1.28 - camera.aspect) * 1.56, 0, 1)
     const zoom = nearHub * (1 + portrait * 3)
     const orbit = game.orbit && !reduced ? ease(d / 28) : 0
@@ -484,7 +524,7 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
       panorama * 1.05 +
       whaleSweep * 2 +
       high * 1.82
-    const cx = x + game.x * (nearHub ? 0.57 : 0.91)
+    const cx = x + game.x * (0.91 - nearHub * 0.34)
     const base = y + (air ? game.y * 0.67 : Math.max(0, game.y - 0.65) * (0.39 + 0.38 * high))
     camera.fov =
       47 +
@@ -544,9 +584,13 @@ export async function prepare(canvas: HTMLCanvasElement, game: Journey, signal: 
     camera.position.copy(eye)
     camera.lookAt(target)
     sky.position.copy(eye)
+    loom.frame(camera)
+    landscape(loom, game)
+    details(loom, game)
+    loom.end()
     film.draw(
       scene,
-      party ? 7 : peek > 0.5 ? 6 : nearHub > 0 ? 18 : air ? 24 : 15,
+      party ? 7 : air ? 24 : 15 + 3 * nearHub - 9 * peek,
       r,
       game.returned,
       dt,

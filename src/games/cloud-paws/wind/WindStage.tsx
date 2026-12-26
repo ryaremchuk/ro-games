@@ -118,7 +118,7 @@ export default function WindStage({ mode, onMode, onBack, onComplete, onReplay }
         const pressed = (a: string, b: string) => Number(keys.has(a) || keys.has(b))
         function update(now: number) {
           if (ctrl.signal.aborted || !view) return
-          const dt = prev ? Math.min(0.12, (now - prev) / 1000) : 0
+          const dt = prev ? Math.max(0, Math.min(0.12, (now - prev) / 1000)) : 0
           prev = now
           if (!thumb.current && run.steering) {
             const x = pressed('ArrowRight', 'KeyD') - pressed('ArrowLeft', 'KeyA'),
@@ -136,11 +136,13 @@ export default function WindStage({ mode, onMode, onBack, onComplete, onReplay }
             save = run.save
             setState({ phase: last, stars: count, route: run.route, save })
           }
-          el.dataset.phase = run.phase
-          el.dataset.route = run.route
-          el.dataset.jumps = String(run.jumps)
-          if (meter.current)
-            meter.current.style.width = (100 * run.distance) / length(run.route) + '%'
+          if (el.dataset.phase !== run.phase) el.dataset.phase = run.phase
+          if (el.dataset.route !== run.route) el.dataset.route = run.route
+          if (el.dataset.jumps !== String(run.jumps)) el.dataset.jumps = String(run.jumps)
+          if (meter.current) {
+            const position = +((100 * run.distance) / length(run.route)).toFixed(2) + '%'
+            if (meter.current.style.width !== position) meter.current.style.width = position
+          }
           view.draw(dt)
           frame = requestAnimationFrame(update)
         }
