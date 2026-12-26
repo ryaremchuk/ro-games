@@ -12,7 +12,7 @@ const manualAccel = 1.8
 const brake = 2.4
 const turnBelow = 0.15
 const autoFloor = 0.55
-// Four complete costumes share two physical weights. Later banks change the
+// Four packed snow forms share two physical weights. Later banks change the
 // silhouette without changing jump timing or the drift-breaking threshold.
 const radii = [0.57, 0.73, 0.855, 0.98] as const
 const growSeconds = 0.32
@@ -81,10 +81,10 @@ export class Snowball {
     this.turn += distance / this.radius(age)
   }
 
-  frame(pixelsPerUnitOverHeight: number) {
-    // Six identical petals, 16 baked frames in each sixth of a revolution.
-    const phase = Math.round((this.turn * pixelsPerUnitOverHeight * 96) / (2 * Math.PI))
-    return ((phase % 16) + 16) % 16
+  // Canvas angles are clockwise. Keep the sign of the path travelled, even
+  // when the player turns back. The whole model rotates through 2π.
+  angle(pixelsPerUnitOverHeight: number) {
+    return this.turn * pixelsPerUnitOverHeight
   }
 
   /**

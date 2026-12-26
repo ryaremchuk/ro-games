@@ -1,11 +1,11 @@
-"""Bake the four complete Cloud Paws snow forms. Blender 5, Cycles, no external textures.
-Run blender -b -t 6 -P snow.py -- OUTPUT_DIRECTORY [preview]
-Then from the output directory for each n=0..3:
-ffmpeg -i "$n-%02d.png" -vf tile=4x4 -frames:v 1 "$n-grid.png"
-cwebp -q 89 -m 6 "$n-grid.png" -o "snow-roll-$n.webp"
+"""Render four complete, independently rotatable snowballs (Blender 5, Cycles).
+blender -b --factory-startup -t 6 -P snow.py -- OUTPUT_DIRECTORY [preview]
+From OUTPUT_DIRECTORY, for each n=0..3:
+cwebp -q 93 -m 6 "$n-00.png" -o "snow-roll-$n.webp"
 """
-import bpy, sys, os, math
-from math import pi, sin, cos, sqrt, exp
+import bpy, sys, os, random
+from mathutils import noise
+from math import pi, sin, cos, sqrt
 from mathutils import Vector
 args = sys.argv[sys.argv.index('--')+1:]
 folder = os.path.abspath(args[0])
@@ -14,32 +14,31 @@ os.makedirs(folder, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'
-sc.cycles.samples = 10
+sc.cycles.samples = 10 if preview else 26
 sc.cycles.max_bounces = 3
 sc.cycles.use_denoising = True
 sc.render.film_transparent = True
-sc.render.resolution_x = sc.render.resolution_y = 440 if preview else 272
+sc.render.resolution_x = sc.render.resolution_y = 424 if preview else 512
 sc.render.resolution_percentage = 100
 sc.render.image_settings.file_format = 'PNG'
 sc.view_settings.view_transform = 'Standard'
 sc.world = bpy.data.worlds.new('Sky')
-sc.world.color = (.47,.54,.65)
+sc.world.color = (.25,.41,.71)
 bpy.ops.object.camera_add(location=(0,0,7))
 cam = sc.camera = bpy.context.object
 cam.data.type='ORTHO'
-cam.data.ortho_scale=2.095
+cam.data.ortho_scale=2.16
 
 def lamp(p,energy,color,diam):
     bpy.ops.object.light_add(type='AREA',location=p)
     ob=bpy.context.object
     ob.data.energy,ob.data.size,ob.data.color=energy,diam,color
     ob.rotation_euler=(-Vector(p)).to_track_quat('-Z','Y').to_euler()
-lamp((-3,4,4),263,(1,.85,.69),3.7)
-lamp((4,0,3),125,(.72,.88,1),4)
-lamp((1,3,-2),260,(1,.92,.83),2.5)
-lamp((-1,-4,1),68,(1,.75,.59),3)
-
-lamp((0,0,4),36,(1,.87,.78),4)
+# Symmetric studio light. The game adds a stationary sun and lower blue bounce.
+lamp((0,0,5),236,(1,.96,.91),5)
+for i in range(8):
+    t=i*pi/4
+    lamp((3*cos(t),3*sin(t),-0.7),53,(.75,.915,1),2.8)
 
 def material(label,hexcode,fuzz=True):
     mat=bpy.data.materials.new(label)
@@ -69,11 +68,19 @@ def material(label,hexcode,fuzz=True):
         wire(bump.outputs[0],bs.inputs['Normal'])
         bs.inputs['Sheen Weight'].default_value=.15
     return mat
-snow=material('Ivory snow','fff9ef')
-ice=material('Powder blue','c3e7f4')
-blue=material('Glacial thread','5095af')
-cyan=material('Kingfisher felt','2f99ad')
-wheat=material('Honey stitching','ffd473')
+snow=material('Packed snow','f6fcff')
+bs=snow.node_tree.nodes.get('Principled BSDF')
+bs.inputs['Sheen Weight'].default_value=.18
+for nd in snow.node_tree.nodes:
+    if nd.type=='TEX_NOISE':
+        nd.inputs['Scale'].default_value=54
+        nd.inputs['Detail'].default_value=4
+    if nd.type=='VALTORGB':
+        nd.color_ramp.elements[0].color=(.63,.775,.95,1)
+        nd.color_ramp.elements[1].color=(1.12,1.17,1.23,1)
+    if nd.type=='BUMP':
+        nd.inputs['Distance'].default_value=.022
+        nd.inputs['Strength'].default_value=.52
 tangerine=material('Tangerine','ff9222')
 ginger=material('Warm fleece','ffc357')
 vanilla=material('Vanilla','fff1db')
@@ -104,35 +111,18 @@ def oval(p,scale,m,parent,angle=0):
     ob.rotation_euler.z=angle
     return finish(ob,m,parent)
 
-def seam(points,width,m,parent):
-    cr=bpy.data.curves.new('embroidery','CURVE')
-    cr.dimensions='3D'
-    cr.bevel_depth=width
-    cr.bevel_resolution=2
-    cr.use_fill_caps=True
-    line=cr.splines.new('POLY')
-    line.points.add(len(points)-1)
-    for k,p in enumerate(points): line.points[k].co=(*p,1)
-    ob=bpy.data.objects.new('thread',cr)
-    cr.materials.append(m)
-    sc.collection.objects.link(ob)
-    ob.parent=parent
-
 def pivot(name):
     ob=bpy.data.objects.new(name,None)
     sc.collection.objects.link(ob)
     return ob
 
-def polar(t,r,z):
-    return r*cos(t),r*sin(t),z
-
 def face(n):
     toy=pivot('Snow bunny')
-    toy.scale=(1-.085*n,)*3
-    toy.location=(.015,-.035,.92+.028*n)
+    toy.scale=(1.18-.13*n,)*3
+    toy.location=(.018,-.048,.768+.046*n)
     for side in (-1,1):
-        oval((side*.182,.395,.002),(.119,.238,.094),tangerine,toy,-side*.34)
-        oval((side*.185,.411,.071),(.073,.161,.038),ginger,toy,-side*.34)
+        oval((side*.182,.395,.039),(.119,.238,.094),tangerine,toy,-side*.34)
+        oval((side*.185,.411,.106),(.073,.161,.038),ginger,toy,-side*.34)
     oval((0,0,.018),(.513,.452,.24),tangerine,toy)
     oval((.063,-.095,.192),(.313,.201,.099),vanilla,toy)
     for side in (-1,1):
@@ -141,7 +131,7 @@ def face(n):
         oval((x,.059,z),(.056,.072,.039),bean,toy)
         oval((x-.014,.086,z+.035),(.019,.019,.009),spark,toy)
         oval((side*.335+.029,-.054,.194 if side<0 else .174),(.057,.031,.016),blush,toy)
-        oval((side*.32,-.331,.077),(.103,.135,.085),tangerine,toy,side*.54)
+        oval((side*.32,-.331,.153),(.103,.135,.085),tangerine,toy,side*.54)
     # A concave upper lip gives the same open smile as the walking character.
     verts=[]
     for j in range(33):
@@ -151,81 +141,85 @@ def face(n):
             verts.append((.077+.102*u,y,.296-.006*u*u))
     mesh('Smile',verts,[(k,k+1,k+3,k+2) for k in range(0,64,2)],mouth,toy)
     oval((.077,-.143,.296),(.066,.036,.009),blush,toy)
-    for i in range(26):
-        t=i*tau/26
-        seam([(.476*cos(t+a),.414*sin(t+a),.122) for a in (-.062,0,.062)],.008,ginger,toy)
+    # Snow caught on one ear, forehead and the little front paws.
+    for x,y,z,r in [(-.26,.58,.084,.062),(-.205,.596,.08,.051),(-.3,.549,.087,.044),
+                    (.135,.377,.142,.068),(.206,.36,.14,.049),(.093,.393,.139,.039),
+                    (-.363,-.384,.202,.043),(.298,-.418,.223,.055)]:
+        oval((x,y,z),(r,r*.77,r*.66),snow,toy)
     return toy
 
 def snowcoat(n):
-    shell=pivot('Six snow petals')
-    # A quilted spherical surface with concentric, scalloped folded edges.
-    bands=[.78-.065*n,1.162-.048*n,1.41]
-    def point(t,b,lift=0):
-        ripple=cos(6*t+2*b)
-        r=1+.006*ripple*sin(b)**2
-        for j,c in enumerate(bands):
-            d=b-c-.045*cos(6*t+c*2)
-            r+=.034*exp(-((d-.074)/.073)**2)-.023*exp(-(d/.032)**2)
-        return polar(t,(r+lift)*sin(b),(r+lift)*cos(b))
-    def patch(k,start,end,m):
-        rows=68
-        cols=192
-        v=[]; f=[]
-        for i in range(rows+1):
-            for j in range(cols):
-                t=tau*j/cols
-                a=start+(.045*cos(6*t+2*start) if start else 0)
-                b=end+(.045*cos(6*t+2*end) if end<pi else 0)
-                v.append(point(t,a+(b-a)*i/rows))
-                if i:
-                    l=i*cols+j
-                    h=i*cols+(j+1)%cols
-                    f.append((l-cols,l,h,h-cols))
-        mesh('Snow band '+str(k),v,f,m,shell)
-    colors=[snow,ice if n in (0,3) else snow,[snow,snow,ice,snow][n],ice]
-    for k,(a,b) in enumerate(zip([0]+bands,bands+[pi])): patch(k,a,b,colors[k])
-    for i in range(6):
-        t=i*tau/6-.31
-        # Each identical sixth makes the 16-frame cycle seamless.
-        for j in range(3):
-            c=bands[0 if not j else 1]
-            if j==2 and n<2: continue
-            if j==1 and n==0: continue
-            for a in range(5):
-                base=t+a*tau/30
-                seam([point(u,c+.045*cos(6*u+2*c)+(.075 if j!=2 else -.058),.006)
-                      for u in [base+k*.03 for k in range(5)]],.011 if j!=2 else .008,
-                     [vanilla if not n else ice,blue if n>1 else ice,vanilla][j],shell)
-        # A little embroidered snow star on the growing mantle.
-        c=(bands[0]+bands[1])/2
-        b=c+.045*cos(6*t+c*2)
-        if n:
-            for axis in range(3):
-                a=axis*pi/3
-                d=.076+.012*n
-                seam([point(t+q*cos(a)/sin(b),b+q*sin(a),.017) for q in [-d,0,d]],.014 if n<3 else .019,blue if n<3 else cyan,shell)
-            if n==3:
-                for part in range(6):
-                    a=part*pi/3
-                    for side in (-1,1):
-                        dx=.068*cos(a)
-                        dy=.068*sin(a)
-                        seam([point(t+(dx+q*cos(a+side*.98))/sin(b),b+dy+q*sin(a+side*.98),.017) for q in (0,.052)],.011,cyan,shell)
-            oval(point(t,b,.027),(.037,.037,.037),wheat,shell)
-        for dt in [-.22,.22]:
-            p=point(t+dt,c-.02,.016)
-            oval(p,(.025,)*3,vanilla if n<2 else wheat,shell)
+    shell=pivot('Rolled powder')
+    rng=random.Random(32421)
+    scale=1.18-.13*n
+    def profile(t,b):
+        p=Vector((cos(t)*sin(b),sin(t)*sin(b),cos(b)))
+        # Packed clumps, granular dents and an irregular hollow around the face.
+        lump=noise.noise(p*3.9,noise_basis='PERLIN_NEW')
+        chip=noise.noise(p*12.4,noise_basis='PERLIN_NEW')
+        grain=noise.noise(p*39.6,noise_basis='PERLIN_NEW')
+        rad=1+.047*lump+.027*chip+.012*grain
+        if p.z>.4:
+            dx=(p.x-.018)/scale
+            dy=(p.y+.048)/scale
+            d=sqrt((dx/.48)**2+(dy/.423)**2)+.092*lump+.044*chip
+            rad-=(.19-.036*n)*max(0,min(1,(1.16-d)*4.8))
+        return p*rad
+    rows=176
+    cols=320
+    v=[];f=[]
+    for i in range(rows+1):
+        for j in range(cols):
+            v.append(profile(tau*j/cols,i*pi/rows))
+            if i:
+                l=i*cols+j
+                h=i*cols+(j+1)%cols
+                f.append((l-cols,l,h,h-cols))
+    mesh('Compressed snow',v,f,snow,shell)
+
+    # Use clusters of uneven grains instead of a pattern around the equator.
+    points=[]; faces=[]
+    def grain(pos,r):
+        start=len(points)
+        a=r*rng.uniform(.85,1.22)
+        c=r*rng.uniform(.77,1.04)
+        for j in range(9):
+            b=pi*j/8
+            for i in range(12):
+                t=tau*i/12
+                u=rng.uniform(.92,1.08)
+                points.append(pos+Vector((a*sin(b)*cos(t),r*sin(b)*sin(t),c*cos(b)))*u)
+                if j:
+                    l=start+j*12+i
+                    h=start+j*12+(i+1)%12
+                    faces.append((l-12,l,h,h-12))
+    for k in range(90+24*n):
+        t=rng.random()*tau
+        b=rng.uniform(.57-.053*n,1.84)
+        origin=profile(t,b)
+        if origin.z>.5 and abs(origin.x)<.395*scale and abs(origin.y+.05)<.345*scale: continue
+        r=rng.uniform(.032,.123)
+        if b>1.27: r*=.55
+        grain(origin*(1-r*.48),r)
+        for j in range(6):
+            pos=profile(t+r*rng.uniform(-1.9,1.9), b+r*rng.uniform(-1.3,1.3))
+            grain(pos,r*rng.uniform(.12,.43))
+    # Little ridges packed against his chin as he burrows in.
+    for x,y,z,r in [(-.25,-.412,.92,.073),(-.16,-.435,.942,.105),(-.04,-.466,.948,.082),(.06,-.482,.95,.095),(.15,-.47,.93,.068)]:
+        base=Vector((x*scale,y*scale,z+.019*n))
+        grain(base,r)
+        for j in range(10):
+            grain(base+Vector((rng.uniform(-r,r),rng.uniform(-r,r),rng.uniform(.2*r,.85*r))),rng.uniform(.011,.036))
+    mesh('Loose grains',points,faces,snow,shell)
     return shell
 
 for n in range(4):
     for ob in list(sc.objects):
         if ob.type not in {'CAMERA','LIGHT'}: bpy.data.objects.remove(ob,do_unlink=True)
-    coat=snowcoat(n)
+    snowcoat(n)
     face(n)
-    sc.render.use_persistent_data=True
-    for k in range(2 if preview else 16):
-        coat.rotation_euler.z=-k*tau/96
-        cam.location=(3,1,6) if preview and k else (0,0,7)
+    for k in range(2 if preview else 1):
+        cam.location=(3,1,6) if k else (0,0,7)
         cam.rotation_euler=Vector((0,0,1)).rotation_difference(cam.location).to_euler()
-        sc.render.filepath=os.path.join(folder,('%d-%02d.png'%(n,k)))
+        sc.render.filepath=os.path.join(folder,'%d-%02d.png'%(n,k))
         bpy.ops.render.render(write_still=True)

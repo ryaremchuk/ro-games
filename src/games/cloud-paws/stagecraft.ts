@@ -169,20 +169,21 @@ export function createStagecraft(
       if (t < 1) {
         const x = f.xAt(burst.at)
         const y = f.groundAt(burst.at)
-        for (let i = 0; i < 6; i++) {
-          const angle = -0.4 - i * 0.46
-          const d = f.size * (0.5 + t * 1.9)
-          sprite(
-            'cloud',
-            x + Math.cos(angle) * d,
-            y - f.size * 0.4 + Math.sin(angle) * d,
-            f.size * 0.7,
-            f.size * 0.42,
-            0.5,
-            0,
-            (1 - t) * 0.9,
-          )
+        ctx.save()
+        for (let i = 0; i < 26; i++) {
+          const angle = -(0.18 + ((i * 2.4) % 2.78))
+          const d = f.size * (0.26 + t * (1.65 + (i % 7) * 0.4))
+          const px = x + Math.cos(angle) * d
+          const py = y + Math.sin(angle) * d + f.size * (3.8 * t * t - 0.56)
+          if (py >= y) continue
+          const radius = f.size * (i % 5 ? 0.035 + (i % 4) * 0.035 : 0.25) * (1 - 0.6 * t)
+          ctx.globalAlpha = (1 - t * t) * (i % 5 ? 1 : 0.65)
+          ctx.fillStyle = i % 3 ? '#ffffff' : '#c8eeff'
+          ctx.beginPath()
+          ctx.arc(px, py, radius, 0, 2 * Math.PI)
+          ctx.fill()
         }
+        ctx.restore()
       }
     }
     for (const kicker of path.kickers ?? []) {
@@ -224,29 +225,51 @@ export function createStagecraft(
     }
   }
 
-  /** Each cell contains the complete character, including its face and paws. */
   function snowball(x: number, feet: number, h: number, reduced: boolean, metres: number) {
     const ball = run.snowball
-    const atlas = art[snowForms[ball.layer]]
-    const tile = atlas.naturalWidth / 4
     const r = h * ball.radius(run.age, reduced)
-    const frame = reduced ? 0 : ball.frame((metres / h) * run.facing)
-    contactShadow(x, feet + 1, r * 0.95, 0.42)
+    contactShadow(x, feet + 1, r * 0.87, 0.49)
     ctx.save()
     ctx.translate(x, feet - r)
-    ctx.scale(run.facing, 1)
-    const extent = r * 1.026
-    ctx.drawImage(
-      atlas,
-      (frame % 4) * tile,
-      Math.floor(frame / 4) * tile,
-      tile,
-      tile,
-      -extent,
-      -extent,
-      extent * 2,
-      extent * 2,
-    )
+    // The face, ears, paws and packed snow are a single textured model.
+    // Reflecting it to face the direction of travel would flip it on braking.
+    ctx.save()
+    if (!reduced) ctx.rotate(ball.angle(metres / h))
+    const extent = r * 1.08
+    ctx.drawImage(art[snowForms[ball.layer]], -extent, -extent, extent * 2, extent * 2)
+    ctx.restore()
+
+    // The sky stays overhead, even while the bunny is upside down.
+    const light = ctx.createRadialGradient(-r * 0.41, -r * 0.73, 0, 0, 0, r * 1.01)
+    light.addColorStop(0, '#fffdf5ac')
+    light.addColorStop(0.29, '#fffef33f')
+    light.addColorStop(0.52, '#fffdf100')
+    light.addColorStop(0.72, '#31588a20')
+    light.addColorStop(0.94, '#28518b70')
+    light.addColorStop(1, '#4492bd00')
+    ctx.fillStyle = light
+    ctx.fillRect(-r * 1.01, -r * 1.01, r * 2.02, r * 2.02)
+    if (!reduced && Math.abs(ball.speed) > 0.08) {
+      const power = clamp(Math.abs(ball.speed) / 1.4)
+      ctx.save()
+      for (let i = 0; i < 15; i++) {
+        const t = (run.age * 2.7 + i * 0.618) % 1
+        const trail = (0.24 + t * (1.15 + (i % 4) * 0.26)) * r
+        const lift = r * (0.035 + 4 * t * (1 - t) * (0.11 + (i % 5) * 0.124) * power)
+        ctx.globalAlpha = power * (1 - t * t)
+        ctx.fillStyle = i % 4 ? '#ffffff' : '#bfebff'
+        ctx.beginPath()
+        ctx.arc(
+          -run.facing * trail,
+          r - lift,
+          r * (0.021 + (i % 3) * 0.021) * (1 - 0.5 * t),
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+      }
+      ctx.restore()
+    }
     const t = ball.growth(run.age)
     if (!reduced && t < 1) {
       for (let i = 0; i < 7; i++) {

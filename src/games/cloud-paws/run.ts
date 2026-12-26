@@ -154,7 +154,7 @@ export class CloudPawsRun {
   lampReach: Lamp | null = null
   private lampSince = 0
   private lampNudged = false
-  /** The drift burst last, for its puff of wool. */
+  /** Powder released by breaking a drift or shedding the ball. */
   burst: { at: number; age: number } | null = null
   effect: { kind: SecretKind; age: number } | null = null
   giftFlight: { kind: GiftKind; friend: number; age: number } | null = null
@@ -1098,6 +1098,7 @@ export class CloudPawsRun {
     const kicker = this.path.kickers?.find(
       (item) => this.position >= item.at - 0.9 && this.position <= item.at + 0.15,
     )
+    this.burst = { at: this.position, age: this.age }
     this.snowball.stop(lane)
     if (kicker && this.footing) {
       this.movement.spring(kicker.power)
@@ -1126,6 +1127,7 @@ export class CloudPawsRun {
         this.notify({ signal: 'roll', announcement: 'Хмаролап згорнувся в сніжку!' })
       }
     } else if (!lane) {
+      this.burst = { at: position, age: this.age }
       ball.stop()
       this.notify({ signal: 'roll', announcement: 'Сніжка розсипалась, Хмаролап біжить далі.' })
     } else {
