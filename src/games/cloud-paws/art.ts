@@ -143,8 +143,10 @@ const theatreArt = {
 const snowArt = {
   snowWorkshop: new URL('./art/snow-workshop-arches.webp', import.meta.url).href,
   snowValley: new URL('./art/snow-finale-valley.webp', import.meta.url).href,
-  snowballSmall: new URL('./art/snow-snowball-small.webp', import.meta.url).href,
-  snowballLarge: new URL('./art/snow-snowball-large.webp', import.meta.url).href,
+  snowRoll0: new URL('./art/snow-roll-0.webp', import.meta.url).href,
+  snowRoll1: new URL('./art/snow-roll-1.webp', import.meta.url).href,
+  snowRoll2: new URL('./art/snow-roll-2.webp', import.meta.url).href,
+  snowRoll3: new URL('./art/snow-roll-3.webp', import.meta.url).href,
   driftIntact: new URL('./art/snow-snowbank-intact.webp', import.meta.url).href,
   driftBroken: new URL('./art/snow-snowbank-broken.webp', import.meta.url).href,
   snowCrust: new URL('./art/snow-snow-crust-edge.webp', import.meta.url).href,

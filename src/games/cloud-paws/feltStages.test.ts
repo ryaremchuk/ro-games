@@ -6,6 +6,7 @@ import { levels } from './levels'
 import { CloudPawsRun } from './run'
 import type { ControlMode, RunSignal } from './run'
 import { shadowTheatre } from './shadowTheatre'
+import { Snowball } from './snowball'
 import { snowMammoth } from './snowMammoth'
 import { LAMP_NUDGE_SECONDS, SHADOW_REVEAL } from './lamps'
 import { finaleGuests } from './stagecraft'
@@ -368,6 +369,48 @@ describe('hedgehog yard', () => {
 })
 
 describe('snowball', () => {
+  it('adds a different coat at every bank without changing weight after the first', () => {
+    const run = new CloudPawsRun(snowMammoth)
+    run.tap()
+    const lane = snowMammoth.path.snow![1]
+    const layers: number[] = []
+    for (let tick = 0; tick < 40 / STEP && run.position < lane.end + 0.1; tick++) {
+      if (run.phase === 'choice') run.choose(false)
+      run.advance(STEP)
+      const ball = run.snowball
+      if (run.position < lane.start || !ball.rolling) continue
+      if (ball.layer !== layers.at(-1)) layers.push(ball.layer)
+      expect(ball.size).toBe(ball.layer === 0 ? 'small' : 'large')
+    }
+    expect(layers).toEqual([0, 1, 2, 3])
+    expect(run.snowball.rolling).toBe(false)
+    expect(run.snowball.layer).toBe(0)
+  })
+
+  it('keeps the spin continuous when growing and counts a bank once on reversal', () => {
+    const ball = new Snowball()
+    ball.start(1, 0)
+    ball.rollBy(0.3, 1)
+    const start = ball.frame(2)
+    const radius = ball.radius(1)
+    expect(ball.grow(1, 6.4)).toBe(true)
+    expect(ball.frame(2)).toBe(start)
+    expect(ball.radius(1)).toBe(radius)
+    expect(ball.radius(1.15)).toBeGreaterThan(radius)
+    expect(ball.radius(1.15)).toBeLessThan(ball.radius(1.5))
+    expect(ball.radius(1, true)).toBe(ball.radius(1.5))
+    ball.rollBy(-0.1, 2)
+    expect(ball.frame(2)).not.toBe(start)
+    expect(ball.grow(2, 6.4)).toBe(false)
+    expect(ball.layer).toBe(1)
+    ball.rollBy(0.1, 3)
+    expect(ball.frame(2)).toBe(start)
+    ball.stop()
+    ball.start(1, 4)
+    expect(ball.frame(2)).toBe(0)
+    expect(ball.grow(5, 6.4)).toBe(true)
+  })
+
   it('rolls small, grows on fresh snow, bursts a drift and sheds with a jump', () => {
     const signals: RunSignal[] = []
     const run = new CloudPawsRun(snowMammoth, (event) => signals.push(event.signal))

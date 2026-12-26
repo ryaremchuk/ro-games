@@ -5,8 +5,9 @@ import type { stageDrawing } from './drawing'
 import { forks } from './forks'
 import { createFeltScenery } from './feltScenery'
 import type { CloudPawsRun } from './run'
-import { GROW_SECONDS } from './snowball'
 import { LAMP_NUDGE_SECONDS } from './lamps'
+
+const snowForms = ['snowRoll0', 'snowRoll1', 'snowRoll2', 'snowRoll3'] as const
 
 /** Screen mapping the painter shares with the theatre and snow drawings. */
 export interface StageFrame {
@@ -148,7 +149,7 @@ export function createStagecraft(
         sprite('entrySpiral', x, y + f.size * 0.18, f.size * 1.5, f.size * 1.13, 1)
       }
       for (const bank of lane.banks) {
-        if (!f.visible(bank)) continue
+        if (!f.visible(bank) || (run.path === path && run.snowball.hasBank(bank))) continue
         const x = f.xAt(bank)
         const y = f.groundAt(bank)
         sprite('freshDrift', x, y + f.size * 0.16, f.size * 1.9, f.size * 1.05, 1)
@@ -223,32 +224,48 @@ export function createStagecraft(
     }
   }
 
-  /** The woolly ring around the hero; the face looks out through its window. */
+  /** Each cell contains the complete character, including its face and paws. */
   function snowball(x: number, feet: number, h: number, reduced: boolean, metres: number) {
     const ball = run.snowball
-    if (!ball.size) return
-    const large = ball.size === 'large'
-    const swell = reduced
-      ? 0
-      : Math.sin(Math.PI * clamp((run.age - ball.grownAt) / (GROW_SECONDS * 3)))
-    const r = h * (large ? 0.78 : 0.6) * (1 + swell * 0.12)
-    // Sonya measured the window centres; the wool turns around them and the face stays put.
-    const window: [number, number] = large ? [0.497, 0.523] : [0.503, 0.501]
-    const spin = reduced ? 0 : (run.position * metres) / (h * (large ? 0.78 : 0.6))
-    const centre = feet - r * 2 * (1 - window[1]) * 0.96
+    const atlas = art[snowForms[ball.layer]]
+    const tile = atlas.naturalWidth / 4
+    const r = h * ball.radius(run.age, reduced)
+    const frame = reduced ? 0 : ball.frame((metres / h) * run.facing)
     contactShadow(x, feet + 1, r * 0.95, 0.42)
-    // Keep the face upright and centred in the turning cut-out at both radii.
     ctx.save()
-    ctx.translate(x, centre)
+    ctx.translate(x, feet - r)
     ctx.scale(run.facing, 1)
-    ctx.beginPath()
-    ctx.arc(0, 0, r * 0.78, 0, 2 * Math.PI)
-    ctx.clip()
-    ctx.fillStyle = '#815942'
-    ctx.fill()
-    sprite('body', 0, 0, r * 1.46, r * 1.54, [0.68, 0.458])
+    const extent = r * 1.026
+    ctx.drawImage(
+      atlas,
+      (frame % 4) * tile,
+      Math.floor(frame / 4) * tile,
+      tile,
+      tile,
+      -extent,
+      -extent,
+      extent * 2,
+      extent * 2,
+    )
+    const t = ball.growth(run.age)
+    if (!reduced && t < 1) {
+      for (let i = 0; i < 7; i++) {
+        const a = i * 2.4 + 0.45
+        const d = r * (0.88 + 0.52 * t)
+        const size = r * (0.11 + (i % 3) * 0.055)
+        sprite(
+          i % 3 === 0 ? 'spark' : 'cloud',
+          d * Math.cos(a),
+          d * Math.sin(a) - r * t * 0.52,
+          size,
+          size,
+          0.5,
+          a + t,
+          1 - t,
+        )
+      }
+    }
     ctx.restore()
-    sprite(large ? 'snowballLarge' : 'snowballSmall', x, centre, r * 2, r * 2, window, spin)
   }
 
   /** A stitched arc over the next tuft: where to take off and where to land. */

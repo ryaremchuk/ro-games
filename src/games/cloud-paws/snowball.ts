@@ -1,3 +1,4 @@
+import { mix, smooth } from './course'
 import type { Drift, SnowLane } from './course'
 
 export type RollSize = 'small' | 'large'
@@ -11,38 +12,79 @@ const manualAccel = 1.8
 const brake = 2.4
 const turnBelow = 0.15
 const autoFloor = 0.55
-/** A layer grows over this time; the painter uses it for the swell. */
-export const GROW_SECONDS = 0.18
+// Four complete costumes share two physical weights. Later banks change the
+// silhouette without changing jump timing or the drift-breaking threshold.
+const radii = [0.57, 0.73, 0.855, 0.98] as const
+const growSeconds = 0.32
 
 /** The snowball's size and its own momentum along the path; walking takes over when it sheds. */
 export class Snowball {
-  size: RollSize | null = null
+  private active = false
+  private readonly banks = new Set<number>()
+  private changedAt = -1
+  private turn = 0
   speed = 0
-  grownAt = -1
   /** A lane left with a jump is not re-entered until the runner leaves it. */
   shedFrom: SnowLane | null = null
   readonly smashed = new Set<Drift>()
 
   get rolling(): boolean {
-    return this.size !== null
+    return this.active
   }
 
-  start(speed: number): void {
-    this.size = 'small'
+  get size(): RollSize | null {
+    if (!this.active) return null
+    return this.layer === 0 ? 'small' : 'large'
+  }
+
+  get layer(): number {
+    return this.banks.size
+  }
+
+  hasBank(at: number) {
+    return this.banks.has(at)
+  }
+
+  start(speed: number, age: number): void {
+    this.active = true
     this.speed = speed
+    this.changedAt = age
+    this.turn = 0
   }
 
-  grow(age: number): boolean {
-    if (this.size !== 'small') return false
-    this.size = 'large'
-    this.grownAt = age
+  grow(age: number, bank: number): boolean {
+    if (!this.active || this.banks.has(bank) || this.layer >= radii.length - 1) return false
+    this.banks.add(bank)
+    this.changedAt = age
     return true
   }
 
   stop(shedFrom: SnowLane | null = null): void {
-    this.size = null
+    this.active = false
+    this.banks.clear()
     this.speed = 0
     this.shedFrom = shedFrom
+  }
+
+  growth(age: number) {
+    return smooth((age - this.changedAt) / growSeconds)
+  }
+
+  radius(age: number, reduced = false) {
+    const target = radii[this.layer]
+    return reduced ? target : mix(radii[this.layer - 1] ?? 0.48, target, this.growth(age))
+  }
+
+  // Integrate actual signed travel. Dividing the absolute world position by
+  // a changing radius would snap the pattern backwards on every new coat.
+  rollBy(distance: number, age: number) {
+    this.turn += distance / this.radius(age)
+  }
+
+  frame(pixelsPerUnitOverHeight: number) {
+    // Six identical petals, 16 baked frames in each sixth of a revolution.
+    const phase = Math.round((this.turn * pixelsPerUnitOverHeight * 96) / (2 * Math.PI))
+    return ((phase % 16) + 16) % 16
   }
 
   /**

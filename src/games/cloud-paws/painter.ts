@@ -925,33 +925,35 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         )
       }
     }
-    if (!run.snowball.rolling || !onStage())
-      drawHero({
-        x,
-        feet: y,
-        height: heroHeight,
-        distance: run.strideDistance,
-        pixelsPerUnit: metres,
-        time: run.age,
-        running: running && run.moving,
-        greeting: run.phase === 'finish',
-        airborne: !footing && ride !== 'lift' && ride !== 'whale',
-        flying,
-        reduced,
-        direction: whaleRide ? whaleFacing : direction,
-        form: run.avatar,
-        rideProgress: run.travelProgress,
-        travelAngle,
-        inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
-        landing: clamp(1 - (run.age - landedAt) / 0.16),
-        floorAt: whaleRide
-          ? (offset) => y + Math.tan(deckBank) * offset
-          : footing
-            ? (offset) =>
-                yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
-            : undefined,
-      })
-    if (onStage()) stagecraft.snowball(x, y, heroHeight, reduced, metres)
+    if (run.snowball.rolling && run.path.theme === 'snow') {
+      stagecraft.snowball(x, y, heroHeight, reduced, metres)
+      return
+    }
+    drawHero({
+      x,
+      feet: y,
+      height: heroHeight,
+      distance: run.strideDistance,
+      pixelsPerUnit: metres,
+      time: run.age,
+      running: running && run.moving,
+      greeting: run.phase === 'finish',
+      airborne: !footing && ride !== 'lift' && ride !== 'whale',
+      flying,
+      reduced,
+      direction: whaleRide ? whaleFacing : direction,
+      form: run.avatar,
+      rideProgress: run.travelProgress,
+      travelAngle,
+      inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
+      landing: clamp(1 - (run.age - landedAt) / 0.16),
+      floorAt: whaleRide
+        ? (offset) => y + Math.tan(deckBank) * offset
+        : footing
+          ? (offset) =>
+              yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
+          : undefined,
+    })
     if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, true)
     else if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.88, true)
     else if (underwater() && running && !footing && !reduced) {

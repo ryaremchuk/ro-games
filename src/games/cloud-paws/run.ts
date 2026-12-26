@@ -1121,14 +1121,23 @@ export class CloudPawsRun {
       if (lane && this.footing && lane !== ball.shedFrom) {
         ball.start(
           Math.max(0.8, Math.abs(position - before) / delta) * Math.sign(position - before || 1),
+          this.age,
         )
         this.notify({ signal: 'roll', announcement: 'Хмаролап згорнувся в сніжку!' })
       }
     } else if (!lane) {
       ball.stop()
       this.notify({ signal: 'roll', announcement: 'Сніжка розсипалась, Хмаролап біжить далі.' })
-    } else if (lane.banks.some(crossed) && ball.grow(this.age)) {
-      this.notify({ signal: 'grow', announcement: 'Сніжка виросла! Тепер вона важка.' })
+    } else {
+      ball.rollBy((position - before) * this.path.direction, this.age)
+      for (const bank of lane.banks) {
+        if (!crossed(bank) || !ball.grow(this.age, bank)) continue
+        this.notify({
+          signal: 'grow',
+          announcement:
+            ball.layer === 1 ? 'Сніжка виросла! Тепер вона важка.' : 'Ще один шар снігу!',
+        })
+      }
     }
     for (const drift of this.path.drifts ?? []) {
       if (ball.size !== 'large' || ball.smashed.has(drift) || !crossed(drift.at)) continue
