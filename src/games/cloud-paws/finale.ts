@@ -68,7 +68,8 @@ export function createFinale(
 
   function party(at: number, x: number, y: number, frame: FinaleFrame, ocean: boolean) {
     const { xAt, groundAt, reduced, heroHeight: h, metres } = frame
-    const r = h * 0.53
+    const felt = run.path.theme === 'theatre' || run.path.theme === 'snow'
+    const r = felt ? Math.min(h * 0.53, metres * 0.315) : h * 0.53
     const arrived = run.phase === 'finish'
     const energy = arrived ? mix(0.55, 1, smooth(run.phaseAge / 0.61)) : 0.55
     const flight = arrived ? run.giftFlight : null
@@ -155,7 +156,13 @@ export function createFinale(
     if (x < -metres * 2 || x > width + metres * 2) return
     const y = groundAt(at)
     if (kind === 'paperParty') return
-    if (kind === 'party' || kind === 'lanternParty' || kind === 'factoryParty') {
+    if (
+      kind === 'party' ||
+      kind === 'lanternParty' ||
+      kind === 'factoryParty' ||
+      kind === 'shadowBow' ||
+      kind === 'mammoth'
+    ) {
       party(at, x, y, frame, kind !== 'party')
       return
     }

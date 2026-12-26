@@ -1,0 +1,120 @@
+.wind-stage {
+  background: #95d6ef;
+  touch-action: none;
+  user-select: none;
+}
+.wind-stage canvas {
+  width: 100%;
+  height: 100%;
+}
+.wind-choices {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 39% 22% 39%;
+}
+.wind-choices button {
+  background: transparent;
+  border: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.wind-choices button:focus-visible {
+  outline: 3px dashed #fff1ad;
+  outline-offset: -10px;
+  border-radius: 20%;
+}
+.wind-meter {
+  position: absolute;
+  top: calc(var(--game-controls-top, 12px) + 14px);
+  left: 50%;
+  translate: -50%;
+  width: min(34vw, 231px);
+  height: 9px;
+  padding: 2px 0;
+  box-sizing: border-box;
+  box-shadow: 0 0 0 1.5px #3b2e4a70;
+  border-radius: 24px;
+  background: #f5dec5aa;
+  pointer-events: none;
+}
+.wind-meter div {
+  position: relative;
+  background: #927267;
+  height: 100%;
+  border-radius: inherit;
+}
+.wind-meter div::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 9px;
+  height: 9px;
+  background: #644253;
+  border-radius: 50%;
+  z-index: 1;
+}
+.wind-meter img {
+  position: absolute;
+  width: clamp(11px, 3vw, 16px);
+  top: 50%;
+  translate: -50% -50%;
+  transition:
+    scale 0.25s,
+    opacity 0.25s;
+  filter: drop-shadow(0 1px 1px #512e5366);
+}
+.wind-meter img[data-lit='false'] {
+  opacity: 0.58;
+  scale: 0.83;
+}
+.wind-stick,
+.wind-jump {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #512e537a;
+  border: 3px dashed #fff8e2ce;
+  pointer-events: none;
+  opacity: 0.72;
+  top: 77%;
+  translate: -50% -50%;
+  color: white;
+}
+.wind-stick {
+  width: clamp(90px, 17vmin, 145px);
+  aspect-ratio: 1;
+  left: 16%;
+}
+.wind-stick i {
+  width: 48%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 33% 24%, #fff5ca, #edae46);
+  border: 2px solid #fff1cc;
+  box-shadow: 0 4px 5px #38243d50;
+  translate: var(--dx, 0) var(--dy, 0);
+}
+.wind-jump {
+  left: 84%;
+  width: clamp(66px, 12vmin, 100px);
+  aspect-ratio: 1;
+}
+.wind-stage .cloud-paws-actions {
+  bottom: 3vmin;
+}
+.wind-stage .cloud-paws-action {
+  width: clamp(52px, 10vmin, 78px);
+  height: auto;
+  aspect-ratio: 1;
+}
+@media (max-width: 580px) {
+  .wind-meter {
+    top: calc(var(--game-controls-top, 12px) + 64px);
+    width: 33vw;
+  }
+}

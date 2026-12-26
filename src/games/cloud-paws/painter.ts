@@ -13,6 +13,8 @@ import { createSeaCreatures } from './seaCreatures'
 import { whaleBank, whaleSplash, whaleSurface } from './whaleRide'
 import { createFactory, factoryPalette, factoryWake } from './factory'
 import type { CloudPawsRun } from './run'
+import { createStagecraft } from './stagecraft'
+import type { StageFrame } from './stagecraft'
 
 const fabricKeys = ['grass', 'honey', 'blue', 'earth', 'plum', 'fleece'] as const
 type Fabric = (typeof fabricKeys)[number]
@@ -29,6 +31,11 @@ const anchorFor = (path: RoutePath) => (path.direction === 1 ? 0.22 : 0.78)
 const trackThickness = (piece: Track) =>
   piece.material === 'earth' ? 1.54 : piece.material === 'rock' ? 1.04 : 0.72
 const flagPoleFoot: Point = [0.13, 0.99]
+/** The most an object of these courses stands above the camera, measured over full runs. */
+const framedRise: Partial<Record<NonNullable<RoutePath['theme']>, number>> = {
+  theatre: 0.9,
+  snow: 0.95,
+}
 
 export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, art: StageArt) {
   const course = run.course
@@ -39,6 +46,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   const ocean = createOcean(ctx, drawing)
   const sea = createSeaCreatures(ctx, drawing, art)
   const factory = createFactory(ctx, drawing)
+  const stagecraft = createStagecraft(ctx, run, drawing, art)
   const secrets = [course.path, ...course.adventures.map((item) => item.path)].flatMap(
     (path) => path.secrets,
   )
@@ -47,6 +55,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   let height = 0
   let safeTop = 0
   let metres = 1
+  let groundLine = 0.71
   let vertical = 1
   let size = 1
   let heroHeight = 1
@@ -64,7 +73,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   const xAt = (at: number) =>
     width * view.anchor + (at - view.position) * metres * view.path.direction
   const yAt = (elevation: number) =>
-    height * 0.71 + (view.camera - elevation) * vertical + view.shift
+    height * groundLine + (view.camera - elevation) * vertical + view.shift
   const trackAt = (at: number) => view.path.surface.find((piece) => contains(piece, at))
   const zoneIndexAt = (at: number) =>
     Math.max(
@@ -73,6 +82,24 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     )
   const underwater = () => view.path.theme === 'ocean'
   const inFactory = () => view.path.theme === 'factory'
+  /** The two felt stages of levels 6 and 7: lamps and shadows, wool and snowballs. */
+  const onStage = () => view.path.theme === 'theatre' || view.path.theme === 'snow'
+  function stageFrame(min: number, max: number): StageFrame {
+    return {
+      path: view.path,
+      size,
+      metres,
+      heroHeight,
+      reduced,
+      xAt,
+      yAt,
+      groundAt: (at) => {
+        const piece = trackAt(at)
+        return yAt(piece ? elevationAt(piece, at) : 0)
+      },
+      visible: (at) => at >= min && at <= max,
+    }
+  }
   const waterTime = () => (reduced ? 0 : run.age)
   const cityLight = () =>
     run.phase === 'finish' && view.path === run.path && underwater()
@@ -119,8 +146,9 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const zoneIndex = zoneIndexAt(view.position)
     const zone = view.path.zones[zoneIndex]
     const next = view.path.zones[zoneIndex + 1]
-    const drift = reduced ? 0 : Math.sin(view.position * 0.17) * 0.37 * view.path.direction
-    const rise = reduced ? 0 : Math.sin(view.camera * 1.55) * 0.34
+    const still = onStage() || reduced
+    const drift = still ? 0 : Math.sin(view.position * 0.17) * 0.37 * view.path.direction
+    const rise = still ? 0 : Math.sin(view.camera * 1.55) * 0.34
     if (zone.backdrop !== 'paper') backdrop(zone.backdrop, width, height, drift, rise)
     if (next && next.backdrop !== 'paper')
       backdrop(
@@ -146,12 +174,20 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       ctx.restore()
       return
     }
+    if (onStage()) {
+      stagecraft.atmosphere(width, height, size, view.path.theme === 'snow', reduced, run.age)
+      ctx.restore()
+      return
+    }
     if (reduced) {
       ctx.restore()
       return
     }
 
-    const inner = ['cave', 'magma', 'orbit'].includes(zone.backdrop)
+    const inner =
+      ['cave', 'magma', 'orbit'].includes(zone.backdrop) ||
+      view.path.theme === 'theatre' ||
+      ['snowWorkshop', 'bellChute', 'warmTerrace'].includes(zone.backdrop)
     const spacing = width * 0.31
     const crawl = (view.position * metres * 0.105 + run.age * 3.2) % spacing
     for (let i = 0; i < 5; i++) {
@@ -295,9 +331,13 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
   }
 
   function track(piece: Track, min: number, max: number) {
+    if (piece.start >= max || piece.end <= min) return
+    if (onStage()) {
+      stagecraft.deck(piece, stageFrame(min, max))
+      return
+    }
     const start = Math.max(piece.start, min)
     const end = Math.min(piece.end, max)
-    if (end <= start) return
     const cuts = [
       start,
       ...piece.points.map(([at]) => at).filter((at) => at > start && at < end),
@@ -688,7 +728,10 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     view.path.gifts.forEach((gift, index) => {
       if (run.collected.has(run.giftKey(index, view.path)) || !visible(gift.at)) return
       const bob = reduced ? 0 : Math.sin(run.age * 4.2 + gift.at) * size * 0.12
-      const y = yAt(gift.elevation) - size * 0.76 + bob
+      const nearFlag =
+        onStage() &&
+        view.path.checkpoints.some((at) => Math.abs(gift.at - at) * metres < size * 1.64)
+      const y = yAt(gift.elevation) - size * (nearFlag ? 2.01 : 0.76) + bob
       const x = xAt(gift.at)
       const halo = size * (0.58 + (reduced ? 0 : Math.sin(run.age * 3.5 + gift.at) * 0.072))
       const glimmer = ctx.createRadialGradient(x, y, halo * 0.18, x, y, halo)
@@ -882,31 +925,33 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
         )
       }
     }
-    drawHero({
-      x,
-      feet: y,
-      height: heroHeight,
-      distance: run.strideDistance,
-      pixelsPerUnit: metres,
-      time: run.age,
-      running: running && run.moving,
-      greeting: run.phase === 'finish',
-      airborne: !footing && ride !== 'lift' && ride !== 'whale',
-      flying,
-      reduced,
-      direction: whaleRide ? whaleFacing : direction,
-      form: run.avatar,
-      rideProgress: run.travelProgress,
-      travelAngle,
-      inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
-      landing: clamp(1 - (run.age - landedAt) / 0.16),
-      floorAt: whaleRide
-        ? (offset) => y + Math.tan(deckBank) * offset
-        : footing
-          ? (offset) =>
-              yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
-          : undefined,
-    })
+    if (!run.snowball.rolling || !onStage())
+      drawHero({
+        x,
+        feet: y,
+        height: heroHeight,
+        distance: run.strideDistance,
+        pixelsPerUnit: metres,
+        time: run.age,
+        running: running && run.moving,
+        greeting: run.phase === 'finish',
+        airborne: !footing && ride !== 'lift' && ride !== 'whale',
+        flying,
+        reduced,
+        direction: whaleRide ? whaleFacing : direction,
+        form: run.avatar,
+        rideProgress: run.travelProgress,
+        travelAngle,
+        inflate: run.phase === 'oops' ? run.phaseAge / INFLATE_SECONDS : undefined,
+        landing: clamp(1 - (run.age - landedAt) / 0.16),
+        floorAt: whaleRide
+          ? (offset) => y + Math.tan(deckBank) * offset
+          : footing
+            ? (offset) =>
+                yAt(elevationAt(footing, run.position + (offset * run.path.direction) / metres))
+            : undefined,
+      })
+    if (onStage()) stagecraft.snowball(x, y, heroHeight, reduced, metres)
     if (bubble) ocean.bubbleRide(x, y, heroHeight, run.travelProgress, reduced, true)
     else if (rescue) ocean.bubble(x, y - heroHeight * 0.49, heroHeight * 0.72, 0.88, true)
     else if (underwater() && running && !footing && !reduced) {
@@ -952,6 +997,18 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
       return
     }
 
+    if (
+      onStage() &&
+      stagecraft.reveal(
+        effect.kind,
+        xAt(secret.at + 0.7),
+        yAt(secret.elevation) - heroHeight * 0.95,
+        heroHeight,
+        effect.age,
+        reduced,
+      )
+    )
+      return
     if (effect.kind === 'whale') {
       const fade = smooth(effect.age / 0.39) * smooth((3.05 - effect.age) / 0.63)
       const x = width * 0.61
@@ -1044,7 +1101,9 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     ctx.arc(cursor, y, r * 0.88, 0, Math.PI * 2)
     ctx.fillStyle = '#644253'
     ctx.fill()
-    for (const [index, secret] of secrets.entries()) {
+    // Levels 6 and 7 offer one friend per branch, so their finale counts guests instead of sparks.
+    const branchFriends = course.path.theme === 'theatre' || course.path.theme === 'snow'
+    for (const [index, secret] of branchFriends ? [] : secrets.entries()) {
       spark(
         width / 2 + (index - (secrets.length - 1) / 2) * r * 3.5,
         y + r * 3.44,
@@ -1119,7 +1178,14 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     for (const tile of connectors) if (tile.kind === 'pipe') buriedPipe(tile)
     for (const piece of view.path.tracks) track(piece, min, max)
     for (const tile of connectors) connector(tile)
-    dressTerrain(min, max)
+    if (onStage()) {
+      const frame = stageFrame(min, max)
+      stagecraft.lamps(frame)
+      stagecraft.snow(frame)
+      if (view.path === course.path) stagecraft.forkSigns(frame, course.adventures)
+      stagecraft.friends(frame)
+      stagecraft.jumpHint(frame)
+    } else dressTerrain(min, max)
     drawLandmarks(min, max)
     seaScenery(min, max)
     drawCourseDetails(min, max)
@@ -1151,6 +1217,7 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
           reduced,
         )
       }
+      if (onStage()) stagecraft.finale(finale, stageFrame(min, max), width)
       drawFinale(finale, {
         width,
         metres,
@@ -1166,7 +1233,12 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const t = run.travelProgress
     const { from, to } = ride
     const current = ride.kind === 'currentDown' || ride.kind === 'currentUp'
-    const down = ride.kind === 'pipe' || ride.kind === 'rocket' || ride.kind === 'currentDown'
+    const down =
+      ride.kind === 'pipe' ||
+      ride.kind === 'rocket' ||
+      ride.kind === 'currentDown' ||
+      ride.kind === 'curtainDown' ||
+      ride.kind === 'slopeDown'
     const lowering = ride.kind === 'pipe'
     const drilling = ride.kind === 'drill'
     const start = lowering ? 0.22 : 0.1
@@ -1174,7 +1246,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const dissolve = reduced && current
     const separation = dissolve ? 0 : height * 1.38 * (down ? 1 : -1)
     const axis = smooth((t - 0.12) / 0.76)
-    const anchor = mix(mix(anchorFor(from.path), anchorFor(to.path), axis), 0.5, manualView)
+    const anchor = mix(
+      mix(anchorFor(from.path), anchorFor(to.path), axis),
+      from.path.theme === 'theatre' || from.path.theme === 'snow' ? 0.36 : 0.5,
+      manualView,
+    )
     const outgoingPipe = lowering
       ? from.path.connectors?.find((tile) => tile.kind === 'pipe')
       : null
@@ -1183,8 +1259,8 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     const outgoingAt = mix(from.at, outgoingPipe?.at ?? from.at + 0.5, smooth(t / start))
     const landing = drilling ? smooth((t - 0.83) / 0.17) : smooth((t - 0.72) / 0.28)
     const incomingAt = mix(incomingPipe?.at ?? to.at - 0.46, to.at, landing)
-    const groundStart = height * 0.71 + (ride.fromCamera - from.y) * vertical
-    const groundEnd = height * 0.71 + (ride.toCamera - to.y) * vertical
+    const groundStart = height * groundLine + (ride.fromCamera - from.y) * vertical
+    const groundEnd = height * groundLine + (ride.toCamera - to.y) * vertical
     const buoyancy =
       reduced || lowering ? 0 : Math.sin(Math.PI * slide) * height * (down ? 0.036 : -0.105)
     const feet = mix(groundStart, groundEnd, smooth(t)) + buoyancy
@@ -1274,7 +1350,12 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     if (ride) {
       drawCrossing(ride)
     } else {
-      const anchor = mix(mix(anchorFor(run.path), 0.5, manualView), 0.43, whaleZoom)
+      const feltStage = run.path.theme === 'theatre' || run.path.theme === 'snow'
+      const anchor = mix(
+        mix(anchorFor(run.path), feltStage ? 0.36 : 0.5, manualView),
+        0.43,
+        whaleZoom,
+      )
       const exploring = manualView * (1 - whaleZoom)
       const camera =
         exploring > 0 ? manualCameraPosition(run.path, cameraX, width / metres) : cameraX
@@ -1287,7 +1368,11 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
           whaleZoom * 0.065 * smooth((whaleProgress - 0.44) / 0.17),
         anchor:
           run.phase === 'finish'
-            ? mix(anchor, 0.27, (1 - manualView) * smooth(run.phaseAge / 0.9))
+            ? mix(
+                anchor,
+                course.path.finale?.kind === 'mammoth' ? 0.14 : feltStage ? 0.18 : 0.27,
+                (feltStage ? 1 : 1 - manualView) * smooth(run.phaseAge / 0.9),
+              )
             : anchor,
         shift: 0,
       }
@@ -1320,6 +1405,20 @@ export function createPainter(ctx: CanvasRenderingContext2D, run: CloudPawsRun, 
     vertical = Math.min(height, width * 1.36)
     size = Math.min(height * 0.1, width * 0.079, 80)
     heroHeight = Math.min(vertical * 0.151, width * 0.157, 126)
+    const rise = framedRise[course.path.theme ?? 'paper']
+    if (rise) {
+      // Keep the highest shadow, arc or bell of the new courses clear of the progress bar,
+      // the home and badge column and the bag: everything stays below the tallest HUD stack.
+      groundLine = 0.713
+      // At the finale the stage lifts, so the friends stand clear of the basket and replay buttons.
+      const bow = run.phase === 'finish' ? (reduced ? 1 : smooth(run.phaseAge / 0.9)) : 0
+      const hud = safeTop + 124
+      const margin = Math.max(heroHeight * 1.12, size * 1.3)
+      vertical = Math.max(1, Math.min(vertical, (height * groundLine - hud - margin) / rise))
+      groundLine = mix(groundLine, 0.64, bow)
+    } else {
+      groundLine = 0.71
+    }
     paint()
   }
 }

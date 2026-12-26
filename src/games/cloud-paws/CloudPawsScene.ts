@@ -122,6 +122,7 @@ export default class CloudPawsScene extends Phaser.Scene {
       progress: this.run.travelProgress,
       travel: this.run.travel?.kind,
       avatar: this.run.avatar,
+      snowball: this.run.snowball.size,
       canvasesInUse: Phaser.Display.Canvas.CanvasPool.total(),
     })
     host.__cloudPaws = inspect

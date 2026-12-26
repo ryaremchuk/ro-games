@@ -18,8 +18,19 @@ test('Cloud Paws can start any course from a fresh level picker', async ({ page 
   await page.getByRole('link', { name: 'Хмаролап і сонні острови' }).click()
   const picker = page.getByRole('region', { name: 'Вибір рівня Хмаролапа' })
   const cards = picker.getByRole('button')
-  await expect(cards).toHaveCount(5)
+  await expect(cards).toHaveCount(8)
   for (const card of await cards.all()) await expect(card).toBeEnabled()
+  for (const name of [
+    'Рівень 6. Театр кишенькових тіней',
+    'Рівень 7. Снігова майстерня мамонтів',
+  ]) {
+    // Open each new course twice to check it comes back after leaving.
+    for (let visit = 0; visit < 2; visit++) {
+      await picker.getByRole('button', { name }).click()
+      await expect(page.getByRole('button', { name: 'Побігли' })).toBeVisible()
+      await page.getByRole('button', { name: 'До вибору рівня' }).click()
+    }
+  }
   await picker.getByRole('button', { name: 'Рівень 5. Робот-дзвін' }).click()
   await expect(page.getByRole('button', { name: 'Почати бій' })).toBeVisible()
   await page.getByRole('button', { name: 'До вибору рівня' }).click()

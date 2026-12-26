@@ -206,6 +206,7 @@ export class CloudPawsMovement {
     tracks: readonly Track[],
     profile: MovementProfileOverride,
     previousPosition = this.position,
+    catchRisingSurface = false,
   ): void {
     const at = this.position
     if (this.footing && !contains(this.footing, at)) {
@@ -231,7 +232,7 @@ export class CloudPawsMovement {
       this.verticalSpeed <= 0 ? gravity * this.airProfile.descentSpeed ** 2 : gravity
     this.verticalSpeed -= acceleration * delta
     this.altitude += this.verticalSpeed * delta
-    if (this.verticalSpeed > 0) return
+    if (this.verticalSpeed > 0 && !catchRisingSurface) return
 
     let landing: Track | null = null
     let landingHeight = -Infinity
@@ -239,7 +240,14 @@ export class CloudPawsMovement {
       if (!contains(piece, at)) continue
       const height = elevationAt(piece, at)
       const previousHeight = elevationAt(piece, previousPosition)
-      if (previous >= previousHeight - 0.018 && this.altitude <= height && height > landingHeight) {
+      // Forward motion can meet an uphill surface even while the runner still rises.
+      if (this.verticalSpeed > 0 && height <= previousHeight) continue
+      const tolerance = this.verticalSpeed > 0 ? 0 : 0.018
+      if (
+        previous >= previousHeight - tolerance &&
+        this.altitude <= height &&
+        height > landingHeight
+      ) {
         landing = piece
         landingHeight = height
       }

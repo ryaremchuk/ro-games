@@ -1,0 +1,307 @@
+import * as T from 'three'
+import tile from './thread.webp'
+
+export async function textile() {
+  const tex = await new T.TextureLoader().loadAsync(tile)
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  tex.anisotropy = 4
+  return tex
+}
+
+// The three projections follow the model. No stretched UVs on the toy's ears.
+export function fabric(
+  texture: T.Texture,
+  color: T.ColorRepresentation = 0xffffff,
+  kind: 'wool' | 'linen' | 'earth' | 'toy' | 'water' = 'wool',
+  clock = { value: 0 },
+) {
+  const m = new T.MeshLambertMaterial({ color })
+  m.customProgramCacheKey = () => kind
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.fibre = { value: texture }
+    shader.uniforms.riverTime = clock
+    const vary = 'varying vec3 surface; varying vec3 pileNormal;\n'
+    shader.vertexShader =
+      vary +
+      shader.vertexShader.replace(
+        '#include <project_vertex>',
+        `
+   surface=position;
+   pileNormal=normal;
+   #ifdef USE_INSTANCING
+    vec3 scaleFabric=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+    surface*=scaleFabric;
+    pileNormal/=scaleFabric;
+   #endif
+   #include <project_vertex>`,
+      )
+    const road = kind === 'linen' || kind === 'earth'
+    shader.fragmentShader =
+      vary +
+      'uniform float riverTime; uniform sampler2D fibre;\n' +
+      shader.fragmentShader
+        .replace(
+          '#include <color_fragment>',
+          `
+   #include <color_fragment>
+   vec3 weights=pow(abs(normalize(pileNormal)),vec3(4.));
+   weights/=dot(weights,vec3(1.));
+   vec3 coord=surface*${kind === 'toy' ? '1.46' : road ? '.336' : '.419'};
+   vec3 yarn=texture2D(fibre,coord.xz).rgb*weights.y+
+       texture2D(fibre,coord.xy).rgb*weights.z+texture2D(fibre,coord.zy).rgb*weights.x;
+   float tuft=${road ? 'dot(yarn,vec3(.18,.72,.10))' : 'dot(yarn,vec3(.72,.06,.22))'};
+   ${
+     kind === 'earth'
+       ? `
+   vec2 soil=surface.xz;
+   vec3 grains=texture2D(fibre,soil*.117).rgb;
+   float clay=texture2D(fibre,soil*.43).b;
+   tuft=clamp(.48*grains.b+.27*clay+.25*yarn.r,.08,.97);
+   float bank=abs(surface.x-(sin(-surface.z*.055)+.43*sin(-surface.z*.102))*2.6);
+   diffuseColor.rgb*=mix(vec3(1.08,1.06,1.0),vec3(.6,.48,.36),smoothstep(1.32,2.49,bank+grains.b*.32));
+   if(surface.z<=-20.&&mod(floor((-surface.z+4.)/8.),6.)>=3.&&mod(floor((-surface.z+4.)/8.),6.)<5.){
+    float slat=floor(soil.y*1.75);
+    float line=fract(soil.y*1.75);
+    vec2 uv=vec2(soil.x*.051,soil.y*.94+slat*.277);
+    float grain=texture2D(fibre,uv*.6).b;
+    float vein=sin(uv.y*68.+grain*11.+sin(uv.x*10.))*.5+.5;
+    tuft=.33*grain+.33*yarn.r+.18*vein+.08;
+    diffuseColor.rgb=mix(vec3(.32,.095,.028),vec3(.77,.365,.126),.56+.24*sin(slat*21.41));
+    diffuseColor.rgb*=.31+.69*smoothstep(.005,.046,min(line,1.-line));
+   }
+   `
+       : ''
+   }
+   ${
+     kind === 'water'
+       ? `
+    vec2 p=surface.xz;
+    vec2 wave=vec2(p.x*.69,p.y*2.15);
+    float ripple=texture2D(fibre, wave*.14 + vec2(.014,-.12)*riverTime).b;
+    float flow=sin(p.x*2.1+1.2*sin(p.y*.77+riverTime*.94)+p.y*1.27);
+    float shine=cos(wave.y*3.6+flow*3.+ripple*1.76-riverTime*2.34);
+    float current=texture2D(fibre,wave*.052+vec2(.029,.04)*riverTime).b;
+    tuft=.44+.16*tuft+.19*(ripple-.5);
+    diffuseColor.rgb *= .78+.34*current+.14*flow;
+    diffuseColor.rgb += vec3(.095,.44,.51)*smoothstep(.75,.98,shine)*smoothstep(.42,.91,current);
+    `
+       : ''
+   }
+   float dye=texture2D(fibre,surface.xz*.052+surface.y*.09).b;
+   diffuseColor.rgb *= clamp(1.+(tuft-.5)*1.34+(dye-.5)*.34,.38,1.58);
+   ${
+     kind === 'linen'
+       ? `float panel=fract(-surface.z*.25);
+    diffuseColor.rgb*=.94+.06*cos(surface.z*1.57)-.14*(1.-smoothstep(.0,.018,min(panel,1.-panel)));`
+       : ''
+   }
+  `,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `
+   #include <normal_fragment_maps>
+   vec3 beforeNap=normal;
+   vec2 bump=vec2(dFdx(tuft),dFdy(tuft));
+   normal=normalize(normal+vec3(-bump* .59,0.));
+  `,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
+   vec3 wo=normalize(vViewPosition);
+   float rim=pow(1.-abs(dot(beforeNap,wo)),3.);
+   float backLight=clamp(dot(beforeNap,normalize(vec3(-.65,.48,-.42))),.0,1.);
+   outgoingLight+=rim*(.08+.42*diffuseColor.rgb)*(.28+backLight*1.48)*(.35+tuft*1.6);
+   outgoingLight+=.12*backLight*diffuseColor.rgb;
+   #include <opaque_fragment>`,
+        )
+  }
+  return m
+}
+
+// Single, padded silhouettes with rounded corners. The same stitch reads from either side.
+function patch(tick: boolean) {
+  const s = new T.Shape()
+  if (tick) {
+    s.moveTo(-0.49, 0.02)
+    s.quadraticCurveTo(-0.4, 0.17, -0.29, 0.06)
+    s.lineTo(-0.13, -0.1)
+    s.lineTo(0.3, 0.34)
+    s.bezierCurveTo(0.44, 0.47, 0.6, 0.29, 0.48, 0.16)
+    s.lineTo(-0.015, -0.38)
+    s.quadraticCurveTo(-0.13, -0.49, -0.24, -0.38)
+    s.lineTo(-0.5, -0.12)
+    s.quadraticCurveTo(-0.55, -0.06, -0.49, 0.02)
+  } else {
+    s.moveTo(-0.1, 0.34)
+    s.quadraticCurveTo(0, 0.435, 0.1, 0.34)
+    s.lineTo(0.49, -0.036)
+    s.bezierCurveTo(0.595, -0.16, 0.44, -0.29, 0.32, -0.19)
+    s.lineTo(0, 0.038)
+    s.lineTo(-0.32, -0.19)
+    s.bezierCurveTo(-0.44, -0.29, -0.595, -0.16, -0.49, -0.036)
+    s.closePath()
+  }
+  return new T.ExtrudeGeometry(s, {
+    depth: 0.052,
+    bevelThickness: 0.036,
+    bevelSize: 0.026,
+    bevelSegments: 3,
+    curveSegments: 6,
+  })
+}
+function glowDisc() {
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    side: T.DoubleSide,
+    vertexShader: `varying vec2 v; varying vec3 tint;
+    void main(){v=uv*2.-1.; tint=instanceColor;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 v; varying vec3 tint;
+    void main(){float d=dot(v,v);gl_FragColor=vec4(tint, .84*pow(max(0.,1.-d),2.3));
+      #include <colorspace_fragment>
+    }`,
+  })
+  return mat
+}
+type Shape =
+  | 'light'
+  | 'arrow'
+  | 'check'
+  | 'leaf'
+  | 'egg'
+  | 'bud'
+  | 'stick'
+  | 'box'
+  | 'cone'
+  | 'glow'
+  | 'ring'
+  | 'halo'
+const colors = new Map<string, T.Color>()
+const pos = new T.Vector3(),
+  rot = new T.Quaternion(),
+  size = new T.Vector3(),
+  angles = new T.Euler(),
+  matrix = new T.Matrix4()
+const up = new T.Vector3(0, 1, 0),
+  delta = new T.Vector3()
+export const cream = '#fff0bc',
+  gold = '#ffbc38',
+  coral = '#e45145',
+  teal = '#149b98',
+  wood = '#904c31',
+  plum = '#442438'
+export class Loom {
+  group = new T.Group()
+  batches: Record<Shape, T.InstancedMesh>
+  constructor(felt: T.Material) {
+    const basic = new T.MeshBasicMaterial()
+    const batch = (geom: T.BufferGeometry, n: number, lit = true, material = felt) => {
+      const m = new T.InstancedMesh(geom, lit ? material : basic, n)
+      m.frustumCulled = false
+      m.receiveShadow = lit
+      m.castShadow = lit
+      m.count = 0
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+      this.group.add(m)
+      return m
+    }
+    const leaf = felt.clone()
+    leaf.side = T.DoubleSide
+    leaf.onBeforeCompile = felt.onBeforeCompile
+    this.batches = {
+      light: batch(new T.PlaneGeometry(2, 2), 128, true, glowDisc()),
+      arrow: batch(patch(false), 96, false),
+      check: batch(patch(true), 8, false),
+      leaf: batch(leafGeometry(), 4500, true, leaf),
+      egg: batch(new T.SphereGeometry(1, 20, 14), 1800),
+      bud: batch(new T.SphereGeometry(1, 10, 8), 6000),
+      stick: batch(new T.CylinderGeometry(1, 1, 1, 8), 2200),
+      box: batch(new T.BoxGeometry(), 3600),
+      cone: batch(new T.ConeGeometry(1, 1, 28), 400),
+      glow: batch(new T.SphereGeometry(1, 8, 6), 1000, false),
+      ring: batch(new T.TorusGeometry(1, 0.067, 7, 36), 100),
+      halo: batch(new T.TorusGeometry(1, 0.026, 6, 36), 100, false),
+    }
+    this.batches.light.castShadow = false
+    this.batches.bud.castShadow = false
+    this.batches.leaf.castShadow = false
+  }
+  begin() {
+    for (const m of Object.values(this.batches)) m.count = 0
+  }
+  end() {
+    for (const m of Object.values(this.batches)) {
+      m.visible = !!m.count
+      if (!m.count) continue
+      for (const buf of [m.instanceMatrix, m.instanceColor!]) {
+        buf.clearUpdateRanges()
+        buf.addUpdateRange(0, m.count * buf.itemSize)
+        buf.needsUpdate = true
+      }
+    }
+  }
+  private add(type: Shape, c: string) {
+    const m = this.batches[type]
+    if (m.count >= m.instanceMatrix.count) return
+    let color = colors.get(c)
+    if (!color) {
+      color = new T.Color(c)
+      colors.set(c, color)
+    }
+    m.setColorAt(m.count, color)
+    m.setMatrixAt(m.count++, matrix.compose(pos, rot, size))
+  }
+  shape(
+    type: Shape,
+    c: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h = w,
+    d = w,
+    rz = 0,
+    ry = 0,
+    rx = 0,
+  ) {
+    pos.set(x, y, z)
+    size.set(w, h, d)
+    rot.setFromEuler(angles.set(rx, ry, rz, 'YXZ'))
+    this.add(type, c)
+  }
+  cord(c: string, r: number, x: number, y: number, z: number, a: number, b: number, d: number) {
+    pos.set((x + a) / 2, (y + b) / 2, (z + d) / 2)
+    delta.set(a - x, b - y, d - z)
+    size.set(r, delta.length(), r)
+    rot.setFromUnitVectors(up, delta.normalize())
+    this.add('stick', c)
+  }
+}
+
+// A curled, cupped leaf, with a raised midrib. Local Y follows the stem.
+function leafGeometry() {
+  const p: number[] = [],
+    idx: number[] = []
+  for (let j = 0; j <= 7; j++) {
+    const f = j / 7,
+      span = Math.sin(f * Math.PI) ** 0.68
+    for (let c = 0; c < 5; c++) {
+      const x = c * 0.5 - 1
+      p.push(
+        x * span + 0.17 * f * f,
+        f,
+        0.24 * span * Math.abs(x) + 0.44 * f * f - 0.1 * Math.sin(f * 5),
+      )
+      const k = j * 5 + c
+      if (c && j) idx.push(k - 6, k - 5, k, k - 6, k, k - 1)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  return g
+}

@@ -34,6 +34,46 @@ export const forks = {
     inbound: 'currentUp',
     departureSeconds: 2.65,
   },
+  owl: {
+    icon: 'owlSign',
+    label: 'Піднятися на горище сови',
+    question: 'На горище сови чи до комори мишей?',
+    outbound: 'curtainUp',
+    inbound: 'curtainDown',
+    departureSeconds: 2.4,
+    mainIcon: 'miceSign',
+    mainLabel: 'До комори мишей',
+  },
+  swallow: {
+    icon: 'swallowSign',
+    label: 'На балкон ластівки',
+    question: 'На балкон ластівки чи в підсцення до їжака?',
+    outbound: 'curtainUp',
+    inbound: 'curtainDown',
+    departureSeconds: 2.4,
+    mainIcon: 'hedgehogSign',
+    mainLabel: 'У підсцення до їжака',
+  },
+  goats: {
+    icon: 'goatEntrance',
+    label: 'На хребет гірських кіз',
+    question: 'На хребет до кіз чи в ущелину песця?',
+    outbound: 'slopeUp',
+    inbound: 'slopeDown',
+    departureSeconds: 2.5,
+    mainIcon: 'foxEntrance',
+    mainLabel: 'В ущелину песця',
+  },
+  bells: {
+    icon: 'marmotEntrance',
+    label: 'До ринви дзвіночків',
+    question: 'До ринви дзвіночків чи теплою стежкою під льодом?',
+    outbound: 'slopeUp',
+    inbound: 'slopeDown',
+    departureSeconds: 2.5,
+    mainIcon: 'otterEntrance',
+    mainLabel: 'Теплою стежкою під льодом',
+  },
 } as const satisfies Record<
   Adventure['kind'],
   {
@@ -43,6 +83,9 @@ export const forks = {
     outbound: string
     inbound: string
     departureSeconds: number
+    /** The second tile, when the main path is itself a branch. */
+    mainIcon?: ArtKey
+    mainLabel?: string
   }
 >
 

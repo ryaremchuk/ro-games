@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import AppLoader from '../../shared/AppLoader'
 import cloud from '../../shared/art/felt-cloud.webp'
 import retry from '../../shared/art/retry.webp'
@@ -12,11 +12,14 @@ import { artUrls } from './art'
 import type { Course } from './course'
 import { arena, bellVictory } from './drummer'
 import { forks } from './forks'
+import { LAMP_NUDGE_SECONDS } from './lamps'
 import { completedLevelMask, isComplete, levels, recordCompletion, subscribeLevels } from './levels'
 import type { Level } from './levels'
 import { CloudPawsRun } from './run'
 import type { ControlMode, RunEvent, RunSignal } from './run'
 import './CloudPawsGame.css'
+
+const WindStage = lazy(() => import('./wind/WindStage'))
 
 const sounds: Partial<Record<RunSignal, [number, number]>> = {
   jump: [343, 83],
@@ -34,6 +37,10 @@ const sounds: Partial<Record<RunSignal, [number, number]>> = {
   drummerHeavyCue: [152, 260],
   drummerOpen: [684, 210],
   drummerHit: [852, 220],
+  lamp: [698.46, 260],
+  roll: [261.63, 140],
+  grow: [392, 200],
+  smash: [196, 240],
 }
 
 const initialAnnouncement = 'Торкнися поля, щоб побігти й стрибати.'
@@ -121,6 +128,13 @@ function Stage({
       playTone(92, 320, 'triangle', 0.17, bellVictory.drop * 1000)
       playTone(263, 220, 'triangle', 0.085, bellVictory.drop * 1000)
       playTone(1046.5, 330, 'sine', 0.075, bellVictory.release * 1000)
+    } else if (event.signal === 'finish' && course.path.theme === 'theatre') {
+      for (const [index, note] of [523.25, 659.25, 783.99].entries())
+        playTone(note, 520, 'triangle', 0.06, index * 140)
+    } else if (event.signal === 'finish' && course.path.theme === 'snow') {
+      playTone(130.81, 720, 'triangle', 0.09)
+      playTone(783.99, 640, 'sine', 0.05, 260)
+      playTone(1046.5, 520, 'sine', 0.045, 420)
     } else if (event.signal === 'finish' && course.path.theme === 'factory') {
       playTone(392, 610, 'triangle', 0.045)
       playTone(587.33, 830, 'sine', 0.065)
@@ -145,6 +159,12 @@ function Stage({
   const showControls = manual && !climbing && (atStartOrFlag || run.canMove || travelling)
   const manualFork = manual && view.phase === 'running' && !!run.choice
   const showFork = manualFork || (view.phase === 'choice' && (run.choice || run.ninjaChoice))
+  const fork = run.choice ? forks[run.choice.kind] : null
+  const mainRoute = fork && 'mainIcon' in fork ? fork : null
+  // Felt forks carry a small sign: which way the branch goes, up the stage or down under it.
+  const detourWay = mainRoute ? (mainRoute.outbound.endsWith('Up') ? 'up' : 'down') : null
+  const mainWay = detourWay === 'up' ? 'down' : detourWay === 'down' ? 'up' : null
+  const lampReady = view.phase === 'running' && !!run.lampReach
   return (
     <div className="cloud-paws-stage" data-manual={manual || undefined}>
       <PhaserGame config={config} />
@@ -214,6 +234,9 @@ function Stage({
             aria-label={run.choice ? forks[run.choice.kind].label : 'До костюма ніндзя'}
             onClick={() => run.choose(true)}
           >
+            {detourWay && (
+              <span className="cloud-paws-fork-sign" data-way={detourWay} aria-hidden />
+            )}
             {run.choice ? (
               <img src={artUrls[forks[run.choice.kind].icon]} alt="" />
             ) : (
@@ -227,14 +250,23 @@ function Stage({
               aria-label={
                 run.ninjaChoice
                   ? 'Далі паперовою гіркою'
-                  : course.path.theme === 'ocean'
-                    ? 'Далі до міста'
-                    : 'Головна стежка'
+                  : mainRoute
+                    ? mainRoute.mainLabel
+                    : course.path.theme === 'ocean'
+                      ? 'Далі до міста'
+                      : 'Головна стежка'
               }
               onClick={() => run.choose(false)}
             >
+              {mainWay && <span className="cloud-paws-fork-sign" data-way={mainWay} aria-hidden />}
               <img
-                src={course.path.theme === 'ocean' ? artUrls.beacon : artUrls.mainTrail}
+                src={
+                  mainRoute
+                    ? artUrls[mainRoute.mainIcon]
+                    : course.path.theme === 'ocean'
+                      ? artUrls.beacon
+                      : artUrls.mainTrail
+                }
                 alt=""
               />
             </button>
@@ -242,8 +274,19 @@ function Stage({
         </div>
       )}
       {ready && showControls && <ManualControls run={run} travelling={travelling} />}
-      {ready && (waiting || finished || climbing) && (
+      {ready && (waiting || finished || climbing || lampReady) && (
         <div className="cloud-paws-actions">
+          {lampReady && (
+            <button
+              className="cloud-paws-action cloud-paws-lamp felt-button"
+              data-nudge={run.lampWait >= LAMP_NUDGE_SECONDS || undefined}
+              type="button"
+              onClick={() => run.pressLamp()}
+              aria-label="Увімкнути лампу"
+            >
+              <img src={artUrls.lampIdle} alt="" />
+            </button>
+          )}
           {climbing && (
             <button
               className="cloud-paws-action cloud-paws-manual-jump felt-button"
@@ -310,6 +353,20 @@ export default function CloudPawsGame() {
   const [attempt, setAttempt] = useState(0)
   const [mode, setMode] = useState<ControlMode>('auto')
 
+  if (level?.course === 'wind') {
+    return (
+      <Suspense fallback={<AppLoader />}>
+        <WindStage
+          key={attempt}
+          mode={mode}
+          onMode={setMode}
+          onBack={() => setLevel(null)}
+          onReplay={() => setAttempt((n) => n + 1)}
+          onComplete={() => recordCompletion(level)}
+        />
+      </Suspense>
+    )
+  }
   if (level) {
     return (
       <Stage
@@ -335,7 +392,7 @@ export default function CloudPawsGame() {
           return (
             <button
               className="cloud-paws-tile"
-              data-encounter={entry.course.encounter}
+              data-encounter={entry.course === 'wind' ? 'wind' : entry.course.encounter}
               key={entry.number}
               type="button"
               aria-label={label}

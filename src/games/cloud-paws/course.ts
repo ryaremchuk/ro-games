@@ -12,6 +12,14 @@ export type SecretKind =
   | 'paperStars'
   | 'factoryBot'
   | 'factoryGears'
+  | 'owl'
+  | 'pantryMice'
+  | 'swallow'
+  | 'hedgehog'
+  | 'goat'
+  | 'fox'
+  | 'marmot'
+  | 'otter'
 export type Outfit = 'everyday' | 'astronaut' | 'miner' | 'ninja'
 export type Backdrop =
   | 'meadow'
@@ -29,9 +37,21 @@ export type Backdrop =
   | 'assemblyHall'
   | 'testingHall'
   | 'bellHall'
+  | 'theatreStage'
+  | 'theatreFinale'
+  | 'owlAttic'
+  | 'mouseStorage'
+  | 'swallowBalcony'
+  | 'hedgehogUnderstage'
+  | 'goatRidge'
+  | 'foxRavine'
+  | 'bellChute'
+  | 'warmTerrace'
+  | 'snowWorkshop'
+  | 'snowValley'
   | 'liftTower'
   | 'dispatchHall'
-export type TerrainColor = 'grass' | 'honey' | 'blue' | 'plum'
+export type TerrainColor = 'grass' | 'honey' | 'blue' | 'plum' | 'fleece'
 
 type Point = [number, number]
 
@@ -48,6 +68,40 @@ export type Bramble = readonly [start: number, end: number, height: number, trac
 export type Secret = { at: number; elevation: number; kind: SecretKind; message: string }
 export type Gift = { at: number; elevation: number; kind: GiftKind }
 export type Lantern = { at: number; elevation: number }
+
+/**
+ * A lamp turns a puppet's shadow into a walkable felt bridge. Shadows are not
+ * collidable until their reveal has finished; once lit a lamp stays lit.
+ */
+export interface Lamp {
+  at: number
+  track: Track
+  shadows: Track[]
+  /** The little mouse presses this one first, to show how lamps work. */
+  demo?: true
+  /** What the shadow is drawn as. */
+  shape: 'spoon' | 'ladder' | 'wheel' | 'fan' | 'drum' | 'dragon'
+}
+
+/** A strip of woolly snow: on it Cloud Paws curls into a snowball. */
+export interface SnowLane {
+  start: number
+  end: number
+  /** Banks that add a layer and make the ball large. */
+  banks: number[]
+}
+
+/** A soft drift: a large ball bursts it, anything smaller slips through its side gap. */
+export interface Drift {
+  at: number
+  track: Track
+}
+
+/** A marked lip: a jump from the rolling ball here launches high to a side pocket. */
+export interface Kicker {
+  at: number
+  power: number
+}
 
 export interface MovementProfile {
   walkSpeed: number
@@ -112,7 +166,15 @@ export type TrackConnector = { at: number; piece: Track } & (
 
 export interface Finale {
   at: number
-  kind: 'party' | 'observatory' | 'workshop' | 'lanternParty' | 'paperParty' | 'factoryParty'
+  kind:
+    | 'party'
+    | 'observatory'
+    | 'workshop'
+    | 'lanternParty'
+    | 'paperParty'
+    | 'factoryParty'
+    | 'shadowBow'
+    | 'mammoth'
 }
 
 export interface MouseSpawn {
@@ -129,7 +191,7 @@ export interface BirdPatrol {
 
 export interface RoutePath {
   id: string
-  theme?: 'ocean' | 'paper' | 'factory'
+  theme?: 'ocean' | 'paper' | 'factory' | 'theatre' | 'snow'
   direction: 1 | -1
   length: number
   surface: Track[]
@@ -140,6 +202,10 @@ export interface RoutePath {
   secrets: Secret[]
   gifts: Gift[]
   lanterns?: Lantern[]
+  lamps?: Lamp[]
+  snow?: SnowLane[]
+  drifts?: Drift[]
+  kickers?: Kicker[]
   seaLife?: {
     corals: readonly { at: number; y: number }[]
     turtle: { home: number; homeY: number }
@@ -180,7 +246,7 @@ export function hazardAt(hazard: MovingHazard, time: number) {
 export interface Adventure {
   at: number
   rejoin: number
-  kind: 'sky' | 'cave' | 'jelly' | 'wreck'
+  kind: 'sky' | 'cave' | 'jelly' | 'wreck' | 'owl' | 'swallow' | 'goats' | 'bells'
   path: RoutePath
 }
 

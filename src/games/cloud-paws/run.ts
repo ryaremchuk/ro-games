@@ -3,6 +3,7 @@ import type {
   Adventure,
   Course,
   GiftKind,
+  Lamp,
   Lantern,
   Motion,
   Outfit,
@@ -23,6 +24,8 @@ import { createPaperBirds } from './paperBirds'
 import type { PaperBird } from './paperBirds'
 import { SeaLife } from './seaLife'
 import { whaleBreach, whaleRise, whaleSplash } from './whaleRide'
+import { LAMP_NUDGE_SECONDS, LampBoard, lampInReach } from './lamps'
+import { Snowball, laneAt } from './snowball'
 
 export type { HorizontalDirection } from './movement'
 
@@ -54,6 +57,12 @@ export type RunSignal =
   | 'drummerOpen'
   | 'drummerHit'
   | 'drummerRescue'
+  | 'lamp'
+  | 'lampReach'
+  | 'lampNudge'
+  | 'roll'
+  | 'grow'
+  | 'smash'
 
 export interface RunEvent {
   signal: RunSignal
@@ -111,6 +120,10 @@ const transportMessage: Record<JourneyKind, string> = {
   lift: 'Підйомник підхопив Хмаролапа!',
   wallHop: 'Хмаролап стрибає на поличку!',
   parachute: 'Костюм ніндзя знайдено! Хмаролап спускається на паперовому парашуті.',
+  curtainUp: 'Завіса підіймає Хмаролапа за лаштунки!',
+  curtainDown: 'Завіса опускає Хмаролапа назад на сцену!',
+  slopeUp: 'Хмаролап піднімається на бічну стежку!',
+  slopeDown: 'Хмаролап з’їжджає назад у долину!',
 }
 
 /** Progress is measured along the selected path; its direction is a presentation choice. */
@@ -135,6 +148,14 @@ export class CloudPawsRun {
   readonly collected = new Set<string>()
   readonly litLanterns = new Map<Lantern, number>()
   readonly bag: GiftKind[] = []
+  readonly lamps = new LampBoard()
+  readonly snowball = new Snowball()
+  /** The unlit lamp whose button is in reach, for the on-screen lamp button. */
+  lampReach: Lamp | null = null
+  private lampSince = 0
+  private lampNudged = false
+  /** The drift burst last, for its puff of wool. */
+  burst: { at: number; age: number } | null = null
   effect: { kind: SecretKind; age: number } | null = null
   giftFlight: { kind: GiftKind; friend: number; age: number } | null = null
   delivered = 0
@@ -333,7 +354,13 @@ export class CloudPawsRun {
       if (this.mode === 'auto') return
     }
     if (!this.canMove || (this.mode === 'auto' && this.position >= this.path.length)) return
+    // Waiting at a lamp in auto mode, a tap anywhere presses the lamp instead of jumping.
+    if (this.mode === 'auto' && this.waitingAtLamp()) {
+      this.pressLamp()
+      return
+    }
     this.jumpInput = source
+    if (this.snowball.rolling && this.shedBall()) return
     const profile = this.path.zones[this.zoneIndex(this.position)].movement
     const airborne = !this.footing
     if (this.movement.requestJump(profile, true)) {
@@ -372,10 +399,15 @@ export class CloudPawsRun {
     this.decided.add(choice)
     this.choice = null
     if (!detour) {
+      const main = forks[choice.kind] as { mainLabel?: string }
       this.enter(
         'running',
         'start',
-        this.path.theme === 'ocean' ? 'Пливемо далі до міста!' : 'Вперед до наступного острова!',
+        main.mainLabel
+          ? main.mainLabel + '!'
+          : this.path.theme === 'ocean'
+            ? 'Пливемо далі до міста!'
+            : 'Вперед до наступного острова!',
       )
       return
     }
@@ -455,19 +487,23 @@ export class CloudPawsRun {
         : undefined
     let caught = false
     for (const mouse of this.mice) {
-      if (mouse.advance(delta, this.path.tracks, this.fallLimit, target)) caught = true
+      if (mouse.advance(delta, this.solidTracks(), this.fallLimit, target)) caught = true
     }
     if (caught) this.lose('Ой, мишка наздогнала Хмаролапа!')
   }
 
   private cameraTarget(): number {
+    // In the felt stages, the camera follows the deck and holds its height through a jump.
+    if (this.path.theme === 'theatre' || this.path.theme === 'snow') {
+      return this.footing ? this.cameraFor(this.path, this.altitude) : this.cameraY
+    }
     return this.cameraFor(this.path, this.altitude)
   }
 
   private cameraFor(path: RoutePath, y: number): number {
-    return path === this.course.path && path.theme !== 'factory' && path.theme !== 'paper'
-      ? y * 0.6
-      : y
+    // Felt stages of levels 6 and 7 track the ground fully: their gorges and balconies are deep.
+    const follows = ['factory', 'paper', 'theatre', 'snow'].includes(path.theme ?? '')
+    return path === this.course.path && !follows ? y * 0.6 : y
   }
 
   private groundAt(path: RoutePath, at: number): number {
@@ -505,6 +541,7 @@ export class CloudPawsRun {
       this.paperBirds = createPaperBirds(this.path)
     }
     this.outfit = where.outfit
+    this.snowball.stop()
     this.movement.placeOn(where.at, where.y, footing ?? this.trackAt(where.at), facing)
     if (changedPath) this.seaLife?.rejoin(this.swimPose())
   }
@@ -518,6 +555,7 @@ export class CloudPawsRun {
     }
     this.effect = null
     this.climb = null
+    this.snowball.stop()
     const rescue =
       this.path.theme === 'ocean'
         ? 'Бульбашка'
@@ -725,17 +763,29 @@ export class CloudPawsRun {
           )
         : undefined
     const approach = fork ? mix(0.34, 1, smooth((fork.at - before) / 0.61)) : 1
-    const step = this.movement.horizontalStep(delta, direction, manual, zone.movement)
+    this.pressDemoLamps(before)
+    const step = this.snowball.rolling
+      ? this.snowball.advance(
+          delta,
+          this.footing ? this.slopeAt(this.footing, before) : 0,
+          (manual ? this.inputDirection * this.path.direction : 1) as -1 | 0 | 1,
+          !manual,
+        )
+      : this.movement.horizontalStep(delta, direction, manual, zone.movement)
+    const feltStage = this.path.theme === 'theatre' || this.path.theme === 'snow'
+    // Keep a forward jump over an exit above its landing until the runner can transfer.
+    const manualEnd = this.celebrated ? this.partyEdge() : feltStage ? this.path.length : Infinity
     const next = manual
-      ? before + step
+      ? Math.min(before + step, Math.max(before, manualEnd))
       : Math.min(Math.max(this.path.length, before), before + step * approach)
     const climb = manual ? undefined : this.approachClimb(next)
     const hop = climb?.route[climb.step]
     const climbAt = hop ? Math.max(before, hop.at) : next
-    const position = Math.min(next, fork?.at ?? next, climbAt)
+    const lampStop = step > 0 ? this.lampStop(before) : undefined
+    const position = Math.min(next, fork?.at ?? next, climbAt, lampStop ?? next)
     const profile = this.path.zones[this.zoneIndex(position)].movement
     this.movement.moveTo(position, this.path.direction)
-    this.movement.followTerrain(delta, this.path.tracks, profile, before)
+    this.movement.followTerrain(delta, this.solidTracks(), profile, before, feltStage)
     if (this.takeNinjaCostume()) return
     if (climb && position === climbAt && this.footing === hop?.from) {
       this.climb = climb
@@ -849,6 +899,8 @@ export class CloudPawsRun {
       }
     }
     this.findCollectibles()
+    this.updateSnow(before, position, delta)
+    this.updateLampReach()
     if (manual) this.updateManualFork()
     if (this.phase === 'finish') {
       if (manual && position < this.path.length - 0.65)
@@ -879,7 +931,11 @@ export class CloudPawsRun {
             ? 'Остання сторінка розфарбована!'
             : finale === 'factoryParty'
               ? 'Великий робот прокинувся!'
-              : greeting,
+              : finale === 'shadowBow'
+                ? 'Завіса! Тіні показують виставу Хмаролапа. ' + greeting
+                : finale === 'mammoth'
+                  ? 'Мамонт розплющив очі й підняв хобот! ' + greeting
+                  : greeting,
       )
     }
   }
@@ -952,6 +1008,143 @@ export class CloudPawsRun {
     if (this.movement.finishStep(delta, profile, true)) this.notify({ signal: 'jump' })
   }
 
+  solidTracks(): Track[] {
+    return this.lamps.solidTracks(this.path, this.age)
+  }
+
+  /** Pause safely at the lamp in either control mode until its shadow carries weight. */
+  private lampStop(before: number): number | undefined {
+    return this.path.lamps?.find(
+      (lamp) =>
+        lamp.at >= before - 1e-9 &&
+        // The same stop applies while jumping over the lamp's deck.
+        (this.footing === lamp.track || (!this.footing && contains(lamp.track, before))) &&
+        !this.lamps.isSolid(lamp, this.age),
+    )?.at
+  }
+
+  private waitingAtLamp(): boolean {
+    const lamp = this.lampReach
+    return (
+      !!lamp &&
+      (this.footing === lamp.track || !this.footing) &&
+      Math.abs(this.position - lamp.at) < 0.05
+    )
+  }
+
+  /** The little mouse presses the first lamp as the runner comes near. */
+  private pressDemoLamps(before: number): void {
+    for (const lamp of this.path.lamps ?? []) {
+      if (!lamp.demo || before < lamp.at - 2.4 || !this.lamps.light(lamp, this.age)) continue
+      this.notify({
+        signal: 'lamp',
+        announcement: 'Мишка натиснула на лампу, і тінь ложки стала містком!',
+      })
+    }
+  }
+
+  /** Press the lamp in reach. A lit lamp stays lit and a press while travelling does nothing. */
+  pressLamp(): void {
+    const lamp = this.lampReach
+    if (!lamp || this.phase !== 'running' || !this.lamps.light(lamp, this.age)) return
+    this.lampReach = null
+    this.notify({
+      signal: 'lamp',
+      announcement:
+        lamp.shape === 'dragon'
+          ? 'Тінь дракона розгортається аж до балкона!'
+          : 'Лампа засвітилася, і тінь стала містком!',
+    })
+  }
+
+  /** How long the current lamp has been waiting for a press. */
+  get lampWait(): number {
+    return this.lampReach ? this.age - this.lampSince : 0
+  }
+
+  private updateLampReach(): void {
+    const reach =
+      this.phase === 'running'
+        ? lampInReach(this.path, this.lamps, this.position, this.footing)
+        : null
+    if (
+      reach &&
+      reach === this.lampReach &&
+      !this.lampNudged &&
+      this.lampWait >= LAMP_NUDGE_SECONDS
+    ) {
+      this.lampNudged = true
+      this.notify({ signal: 'lampNudge', announcement: 'Натисни на лампу, і тінь стане містком.' })
+    }
+    if (reach === this.lampReach) return
+    this.lampReach = reach
+    this.lampSince = this.age
+    this.lampNudged = false
+    this.notify({
+      signal: 'lampReach',
+      announcement: reach ? 'Поруч лампа. Натисни на неї, щоб з’явилася тінь.' : undefined,
+    })
+  }
+
+  private slopeAt(piece: Track, at: number): number {
+    const a = Math.max(piece.start, at - 0.05)
+    const b = Math.min(piece.end, at + 0.05)
+    return b > a ? (elevationAt(piece, b) - elevationAt(piece, a)) / (b - a) : 0
+  }
+
+  /** Jumping from the ball sheds it; at a marked kicker the jump launches high instead. */
+  private shedBall(): boolean {
+    const lane = laneAt(this.path.snow, this.position)
+    const kicker = this.path.kickers?.find(
+      (item) => this.position >= item.at - 0.9 && this.position <= item.at + 0.15,
+    )
+    this.snowball.stop(lane)
+    if (kicker && this.footing) {
+      this.movement.spring(kicker.power)
+      this.notify({ signal: 'jump' })
+      this.notify({ signal: 'transfer', announcement: 'Сніжка вистрибнула до верхньої кишені!' })
+      return true
+    }
+    this.notify({ signal: 'roll', announcement: 'Хмаролап вистрибнув зі сніжки!' })
+    return false
+  }
+
+  private updateSnow(before: number, position: number, delta: number): void {
+    const lanes = this.path.snow
+    if (!lanes?.length) return
+    const ball = this.snowball
+    const lane = laneAt(lanes, position)
+    if (ball.shedFrom && ball.shedFrom !== lane) ball.shedFrom = null
+    const crossed = (at: number) =>
+      (before < at && at <= position) || (position < at && at <= before)
+    if (!ball.rolling) {
+      if (lane && this.footing && lane !== ball.shedFrom) {
+        ball.start(
+          Math.max(0.8, Math.abs(position - before) / delta) * Math.sign(position - before || 1),
+        )
+        this.notify({ signal: 'roll', announcement: 'Хмаролап згорнувся в сніжку!' })
+      }
+    } else if (!lane) {
+      ball.stop()
+      this.notify({ signal: 'roll', announcement: 'Сніжка розсипалась, Хмаролап біжить далі.' })
+    } else if (lane.banks.some(crossed) && ball.grow(this.age)) {
+      this.notify({ signal: 'grow', announcement: 'Сніжка виросла! Тепер вона важка.' })
+    }
+    for (const drift of this.path.drifts ?? []) {
+      if (ball.size !== 'large' || ball.smashed.has(drift) || !crossed(drift.at)) continue
+      ball.smashed.add(drift)
+      this.burst = { at: drift.at, age: this.age }
+      this.bag.push('cookie')
+      this.pickupGlow = 0.53
+      this.notify({ signal: 'smash', announcement: 'Велика сніжка пробила замет, а там печиво!' })
+    }
+  }
+
+  /** After the finish the party floor ends just short of its edge, so nobody falls off it. */
+  private partyEdge(): number {
+    return Math.max(...this.course.path.surface.map(({ end }) => end)) - 0.4
+  }
+
   private canBoard(motion: Motion, bed: Track, at: number): boolean {
     if (this.mode === 'manual') return this.footing === bed
     const clearance = ['bubble', 'fold', 'lift', 'whale'].includes(motion.kind) ? 0.64 : 0.34
@@ -967,7 +1160,10 @@ export class CloudPawsRun {
       )
         continue
       this.litLanterns.set(lantern, this.age)
-      this.notify({ signal: 'lantern', announcement: 'Ліхтарик засвітився!' })
+      this.notify({
+        signal: 'lantern',
+        announcement: this.path.theme === 'snow' ? 'Дзвіночок задзвенів!' : 'Ліхтарик засвітився!',
+      })
     }
     for (const secret of this.path.secrets) {
       if (
