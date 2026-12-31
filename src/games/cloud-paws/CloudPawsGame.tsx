@@ -19,6 +19,7 @@ import { CloudPawsRun } from './run'
 import type { ControlMode, RunEvent, RunSignal } from './run'
 import './CloudPawsGame.css'
 
+const JungleStage = lazy(() => import('./jungle/JungleStage'))
 const WindStage = lazy(() => import('./wind/WindStage'))
 
 const sounds: Partial<Record<RunSignal, [number, number]>> = {
@@ -353,10 +354,11 @@ export default function CloudPawsGame() {
   const [attempt, setAttempt] = useState(0)
   const [mode, setMode] = useState<ControlMode>('auto')
 
-  if (level?.course === 'wind') {
+  if (level && typeof level.course === 'string') {
+    const Adventure = level.course === 'wind' ? WindStage : JungleStage
     return (
       <Suspense fallback={<AppLoader />}>
-        <WindStage
+        <Adventure
           key={attempt}
           mode={mode}
           onMode={setMode}
@@ -367,7 +369,7 @@ export default function CloudPawsGame() {
       </Suspense>
     )
   }
-  if (level) {
+  if (level && typeof level.course !== 'string') {
     return (
       <Stage
         key={attempt}
@@ -392,7 +394,9 @@ export default function CloudPawsGame() {
           return (
             <button
               className="cloud-paws-tile"
-              data-encounter={entry.course === 'wind' ? 'wind' : entry.course.encounter}
+              data-encounter={
+                typeof entry.course === 'string' ? entry.course : entry.course.encounter
+              }
               key={entry.number}
               type="button"
               aria-label={label}

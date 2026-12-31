@@ -1,3 +1,4 @@
+import jungleCover from './jungle/cover.webp'
 import windCover from './wind/cover.webp'
 import { addStars, loadProgress, subscribeProgress } from '../../shared/progress'
 import meadowCover from '../../launcher/art/cover-cloud-paws.webp'
@@ -22,7 +23,7 @@ export interface Level {
   number: number
   title: string
   cover: string
-  course: Course | 'wind'
+  course: Course | 'wind' | 'jungle'
 }
 
 export const levels: readonly Level[] = [
@@ -34,6 +35,7 @@ export const levels: readonly Level[] = [
   { number: 6, title: 'Театр кишенькових тіней', cover: theatreCover, course: shadowTheatre },
   { number: 7, title: 'Снігова майстерня мамонтів', cover: snowCover, course: snowMammoth },
   { number: 8, title: 'Куди зникає вітер', cover: windCover, course: 'wind' },
+  { number: 9, title: 'Двоє в джунглях', cover: jungleCover, course: 'jungle' },
 ]
 
 export const subscribeLevels = (change: () => void) => subscribeProgress(GAME_ID, change)

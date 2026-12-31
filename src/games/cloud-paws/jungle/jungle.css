@@ -1,0 +1,119 @@
+.jungle {
+  background: #9cdaca;
+  touch-action: none;
+  --pad: clamp(54px, min(14vw, 13vmin + 8px), 106px);
+}
+.jungle canvas {
+  width: 100%;
+  height: 100%;
+}
+.jungle-again,
+.jungle-skip,
+.jungle-pad {
+  position: absolute;
+  bottom: max(4vmin, env(safe-area-inset-bottom));
+}
+.jungle-again {
+  left: 50%;
+  translate: -50% 0;
+  width: var(--pad);
+  aspect-ratio: 1;
+}
+.jungle-again img {
+  width: 74%;
+}
+.jungle-skip {
+  right: 5%;
+  width: 62px;
+  height: 62px;
+  color: #493453;
+}
+.jungle-pad {
+  display: flex;
+  gap: clamp(9px, 2vmin, 24px);
+  left: max(4vw, env(safe-area-inset-left));
+  padding: 7px;
+  border-radius: 42px;
+  background: #352743a8;
+  box-shadow: 0 4px 10px #14292655;
+}
+.jungle-pad:last-child {
+  left: auto;
+  right: max(4vw, env(safe-area-inset-right));
+  flex-direction: row-reverse;
+}
+.jungle .jungle-pad button {
+  width: var(--pad);
+  aspect-ratio: 1;
+  position: relative;
+  touch-action: none;
+  color: inherit;
+  background: currentColor;
+}
+.jungle-pad button:before {
+  border: 2px dashed #fff9;
+}
+.jungle-pad button[aria-disabled='true'] {
+  opacity: 0.42;
+}
+.jungle-pad button[data-hint] {
+  box-shadow:
+    0 0 0 4px #fff7cb,
+    0 0 20px #ffe67b,
+    inset 1px -5px 4px #64213430;
+  animation: jungle-pulse 1.3s ease-in-out infinite;
+}
+.jungle-pad svg,
+.jungle-pad button img,
+.jungle-skip svg {
+  width: 69%;
+  height: 69%;
+  object-fit: contain;
+  color: #432f49;
+  vertical-align: middle;
+  pointer-events: none;
+}
+.jungle-face {
+  position: absolute;
+  width: calc(var(--pad) * 0.56);
+  height: calc(var(--pad) * 0.56);
+  object-fit: contain;
+  top: 0;
+  left: 0;
+  transform: translate(-22%, -49%);
+  z-index: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #45233888);
+}
+.jungle-pad:last-child .jungle-face {
+  right: 0;
+  left: auto;
+  transform: translate(22%, -49%) scaleX(-1);
+}
+.jungle-keys {
+  position: absolute;
+  top: var(--game-controls-top, 12px);
+  left: 50%;
+  translate: -50%;
+  display: flex;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 40px;
+}
+.jungle-keys span {
+  width: clamp(26px, 5vmin, 46px);
+  display: flex;
+}
+@keyframes jungle-pulse {
+  50% {
+    box-shadow:
+      0 0 0 5px #fffce9,
+      0 0 26px 7px #ffe977,
+      inset 0 -5px 5px #64213444;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jungle-pad button[data-hint] {
+    animation: none;
+  }
+}

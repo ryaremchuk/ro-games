@@ -328,7 +328,7 @@ describe('Cloud Paws', () => {
   })
 
   it.each(levels.slice(0, 4))('walks past the spawn to the edge of $title', ({ course }) => {
-    if (course === 'wind') throw new Error('Expected a side-scrolling course')
+    if (typeof course === 'string') throw new Error('Expected a side-scrolling course')
     const run = new CloudPawsRun(course, undefined, 'manual')
     const edge = course.path.surface[0].start
     run.holdDirection('left', -1)

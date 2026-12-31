@@ -2,7 +2,7 @@ import type { ArtKey, StageArt } from './art'
 
 export type Point = readonly [x: number, y: number]
 
-export function stageDrawing(ctx: CanvasRenderingContext2D, art: StageArt) {
+export function stageDrawing(ctx: CanvasRenderingContext2D, art: Partial<StageArt>) {
   /** A fitted sprite with a normalized pivot, centred horizontally when given only a height fraction. */
   function sprite(
     image: ArtKey,
@@ -15,7 +15,7 @@ export function stageDrawing(ctx: CanvasRenderingContext2D, art: StageArt) {
     opacity = 1,
   ) {
     const texture = art[image]
-    if (!texture.naturalWidth) return
+    if (!texture?.naturalWidth) return
     const scale = Math.min(width / texture.naturalWidth, height / texture.naturalHeight)
     const w = texture.naturalWidth * scale
     const h = texture.naturalHeight * scale
@@ -38,7 +38,7 @@ export function stageDrawing(ctx: CanvasRenderingContext2D, art: StageArt) {
     opacity = 1,
   ) {
     const texture = art[image]
-    if (!texture.naturalWidth || opacity <= 0) return
+    if (!texture?.naturalWidth || opacity <= 0) return
     const scale = Math.max(width / texture.naturalWidth, height / texture.naturalHeight) * 1.11
     const w = texture.naturalWidth * scale
     const h = texture.naturalHeight * scale

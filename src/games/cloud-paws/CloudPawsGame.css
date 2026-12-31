@@ -16,11 +16,15 @@
 }
 
 .cloud-paws-level-grid {
-  /* Eight tiles: two columns by four rows in portrait, four by two in landscape. */
-  --tile-gap: clamp(9px, 2vmin, 21px);
+  --tile-gap: clamp(8px, 1.8vmin, 20px);
+  --columns: 3;
+  --rows: 3;
   --tile-size: min(
-    39vw,
-    calc((100dvh - var(--cloud-paws-safe-top) - 160px - 3 * var(--tile-gap)) / 4),
+    calc((100vw - 48px + var(--tile-gap)) / var(--columns) - var(--tile-gap)),
+    calc(
+      (100dvh - var(--cloud-paws-safe-top) - 164px + var(--tile-gap)) / var(--rows) -
+        var(--tile-gap)
+    ),
     216px
   );
   z-index: 1;
@@ -28,10 +32,9 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--tile-gap);
-  width: calc(2 * var(--tile-size) + var(--tile-gap));
+  width: calc(var(--columns) * (var(--tile-size) + var(--tile-gap)) - var(--tile-gap) + 1px);
 }
 
-/* Four rows reach the top in portrait: start below the home button and level badge. */
 @media (orientation: portrait) {
   .cloud-paws-levels {
     padding-top: calc(var(--cloud-paws-safe-top) + 142px);
@@ -39,13 +42,18 @@
 }
 
 @media (orientation: landscape) {
+  .cloud-paws-levels {
+    padding-inline: max(88px, env(safe-area-inset-left), env(safe-area-inset-right));
+    padding-block: calc(var(--cloud-paws-safe-top) + 12px) 16px;
+  }
   .cloud-paws-level-grid {
+    --columns: 5;
+    --rows: 2;
     --tile-size: min(
-      calc((100vw - 44px - 3 * var(--tile-gap)) / 4),
-      calc((100dvh - var(--cloud-paws-safe-top) - 104px - var(--tile-gap)) / 2),
+      calc((100vw - 180px - 4 * var(--tile-gap)) / 5),
+      calc((100dvh - var(--cloud-paws-safe-top) - 34px - var(--tile-gap)) / 2),
       216px
     );
-    width: calc(4 * var(--tile-size) + 3 * var(--tile-gap));
   }
 }
 

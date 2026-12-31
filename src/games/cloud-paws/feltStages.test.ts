@@ -496,7 +496,7 @@ describe('finish', () => {
     expect(run.footing).not.toBeNull()
   })
 
-  it('lists eight levels in the picker', () => {
-    expect(levels.map((level) => level.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+  it('lists nine levels in the picker', () => {
+    expect(levels.map((level) => level.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
   })
 })
