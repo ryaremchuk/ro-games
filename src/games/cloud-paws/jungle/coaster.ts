@@ -1,6 +1,6 @@
 import { mix, smooth } from '../course'
 
-export const entrance = 33.5
+export const entrance = 36.5
 export const exit = entrance + 38
 export const approachSpeed = 5.2
 export const spacing = 0.82

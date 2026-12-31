@@ -1,3 +1,4 @@
+import { flags, milestones } from './trail'
 import { entrance, exit, ride, ridePose, delay } from './coaster'
 import { shower } from './shower'
 import { clamp, mix, smooth } from '../course'
@@ -130,26 +131,22 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     c.restore()
   }
   function bushes() {
-    for (let j = Math.floor((eye - w / 200) * 0.8) - 1; j < (eye + w / 200) * 0.8 + 1; j++) {
-      const x = (j - eye * 0.8) * 125 + w / 2
-      if (
-        !trail.coaster(atScreen(x)) &&
-        !trail.overWater(atScreen(x)) &&
-        (atScreen(x) < trail.bridge[0] || atScreen(x) > trail.bridge[1])
-      ) {
-        c.save()
-        c.translate(0, level(atScreen(x)))
+    // Test the original world anchor, never a screen-to-world round trip:
+    // a flower on a bank boundary must not change sides as the camera pans.
+    for (let j = Math.floor(atScreen(-100) / 1.25); j * 1.25 < atScreen(w + 100); j++) {
+      const at = j * 1.25,
+        x = screen(at)
+      if (!trail.cuts.some(([a, b]) => at >= a - 0.22 && at < b + 0.22)) {
         const size = 38 + 21 * sin(j * 71)
         for (let i = -2; i <= 2; i++)
           leaf(
             x,
-            2,
+            level(at) + 3,
             size * (1 + 0.24 * cos(j + i)),
             i * 0.62 + 0.05 * sin(t + j),
             ['#236953', '#338755', '#78ae3c', '#459654', '#27744f'][i + 2],
           )
-        if (j % 3 === 0) image('flower', x + 28, 0, 44, 0.22)
-        c.restore()
+        if (j % 3 === 0) image('flower', screen(at + 0.21), level(at + 0.21) + 4, 44, 0.22)
       }
       const length = 50 + 40 * cos(j * 8)
       const top = -ground
@@ -171,7 +168,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         )
     }
   }
-  const trail = run.trail
+  let trail = run.trail
   const level = (at: number) => -100 * trail.elevation(at)
   const atScreen = (x: number) => eye + (x - w / 2) / 100
   // Reuse one sampled contour for the soil, grass, shadow and blanket stitch.
@@ -226,14 +223,12 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     bushes()
     let start = -20
     const [l, r] = trail.bridge
-    const cuts = [trail.gaps[0], trail.bridge, ...trail.gaps.slice(1)]
-    if (trail.long) cuts.splice(1, 0, [entrance, exit])
-    for (const [a, b] of cuts) {
+    for (const [a, b] of trail.cuts) {
       bank(start, screen(a))
       start = screen(b)
     }
     bank(start, w + 20)
-    if (screen(l) < w && screen(r) > 0) {
+    if (!trail.trip && screen(l) < w && screen(r) > 0) {
       for (let j = 0; j < 15; j++) {
         const at = l + j * 0.4,
           x = screen(at),
@@ -256,7 +251,11 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       const x = screen(j),
         y = level(j)
       if (j % 3 === 1) image('flower', x, y + 71, 38, 0.25)
-      if (j % 5 === 2) image('mushroom', x, y + 1, 42)
+      if (trail.trip === 'mushrooms' && j % 2 === 0) {
+        image('mushroom', x, y + 3, 66 + 16 * sin(j * 8))
+        image('mushroom', x + 32, y + 2, 34, 0.16)
+      } else if (j % 5 === 2 && !trail.snakes.some((at) => Math.abs(at - j) < 0.55))
+        image('mushroom', x, y + 1, 42)
       for (let k = -2; k <= 2; k++)
         leaf(x, h - ground + 16, 54 + 28 * sin(j * 5 + k), k * 0.57, k % 2 ? '#164f46' : '#24614b')
     }
@@ -272,23 +271,27 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         image('spark', x + step * 50, y - 23 + sin(t * 4 + j) * 4, 17, 0.15)
       }
     }
-    for (const at of trail.checkpoints) {
+    for (const at of trail.trip ? [trail.start, trail.end] : flags) {
       const x = screen(at)
       if (x < -100 || x > w + 60) continue
       image('flag', x, level(at) + 4, 80, 0.04 * sin(t * 5))
       if (run.checkpoint === at && !run.rescue && at > 0)
         burst(x, level(at) - 63, (run.progress - at) / 1.35)
     }
-    for (const at of [27, 31, 35, 39, 62, 64]) {
-      const pos = trail.world(at)
-      if (trail.route(pos) === 'up' && Math.abs(screen(pos) - w / 2) < w / 2 + 60)
+    if (trail.trip === 'toucan' || trail.trip === 'coaster') {
+      const birds =
+        trail.trip === 'coaster' ? [29.6, 32.7, exit + 1.6] : [2.8, 5, 8.3, 10.6, 13.1, 15.7]
+      for (const at of birds) {
+        if (Math.abs(screen(at) - w / 2) > w / 2 + 90) continue
+        const perch = Math.max(trail.branchHeight(at), trail.elevation(at))
         image(
           'toucan',
-          screen(pos),
-          level(pos) - 42 - 23 * Math.abs(sin(t * 4)),
-          61,
-          0.15 * sin(t * 4),
+          screen(at),
+          -100 * perch - 4 - 34 * Math.abs(sin(t * 3 + at)),
+          63,
+          0.14 * sin(t * 4 + at),
         )
+      }
     }
     for (const [a] of trail.gaps) {
       if (screen(a) < -50 || screen(a) > w + 80) continue
@@ -297,8 +300,50 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     }
   }
 
+  // Sky effects sit behind the vines, rails and riders. Anchor each volley
+  // to the flight clock so slow devices see the same show at the same apex.
+  function fireworks(time: number) {
+    if (reduced) return
+    c.save()
+    c.lineCap = 'round'
+    for (const [i, arc] of ride.launches.entries()) {
+      for (let j = 0; j < 3; j++) {
+        const age = time - arc[0].time + 0.12 - j * 0.32
+        if (age <= 0 || age > 1.15) continue
+        const x = w * [0.27, 0.77, 0.48][j]
+        const y = h * [0.28, 0.25, 0.19][j]
+        const ink = ['#ff6999', '#60f7ff', '#ffcf46'][(i + j) % 3]
+        const phase = age / 1.15
+        const radius = 118 * (1 - (1 - phase) ** 3)
+        c.globalAlpha = 1 - phase ** 2
+        for (let k = 0; k < 22; k++) {
+          const angle = (k * pi) / 11 + i + j
+          const r = radius * (k % 2 ? 0.62 : 1)
+          const dx = r * cos(angle),
+            dy = r * sin(angle)
+          const fall = 69 * phase ** 2
+          const tail = 0.56 + 0.4 * phase
+          c.beginPath()
+          c.moveTo(x + dx * tail, y + dy * tail + fall * tail * tail)
+          c.quadraticCurveTo(
+            x + (dx * (1 + tail)) / 2,
+            y + (dy * (1 + tail)) / 2 + fall * tail,
+            x + dx,
+            y + dy + fall,
+          )
+          c.lineWidth = 5
+          c.strokeStyle = ink
+          c.stroke()
+          oval(x + dx, y + dy + fall, 3, 3, '#fffbd5')
+          if (k % 5 === 0) image('spark', x + dx, y + dy + fall, 15, angle + age, 0.5)
+        }
+      }
+    }
+    c.restore()
+  }
+
   function coaster(front: boolean) {
-    if (!trail.long || screen(exit) < -90 || screen(entrance) > w + 90) return
+    if (!trail.hasRide || screen(exit) < -90 || screen(entrance) > w + 90) return
     c.save()
     c.lineCap = 'butt'
     c.lineJoin = 'round'
@@ -354,6 +399,13 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         if (screen(arc[0].x) > w || screen(arc[arc.length - 1].x) < 0) continue
         for (let k = 9; k < arc.length; k += 10) {
           const p = arc[k]
+          if (run.rideTime !== null) {
+            const since = run.rideTime + delay(run.rideTime) - p.time
+            if (since >= 0) {
+              if (k === 49 && !reduced) burst(screen(p.x), -100 * p.y - 22, since / 0.65)
+              continue
+            }
+          }
           const shimmer = sin(t * 8 - k * 0.12)
           image(
             k === 49 ? 'star' : 'spark',
@@ -423,32 +475,53 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     }
   }
   function snake(x: number, at: number) {
-    const since = t - (run.scared.get(at) ?? -20)
-    const show = 1 - smooth(since / 0.28)
-    const purple = Math.floor(at) % 2 === 0
-    const rise = clamp((run.position(1) - at + 2.4) * 1.1)
-    oval(x, 15, 37, 10, '#4d3729')
-    c.save()
-    c.beginPath()
-    c.rect(x - 70, -120, 150, 140)
-    c.clip()
+    const since = t - (trail.scared.get(at) ?? -Infinity)
+    const crawling = trail.crawlers.includes(at)
+    const rise = run.snakeRise(at)
     const points: [number, number][] = []
-    for (let j = 0; j <= 20; j++) {
-      const f = j / 20
-      points.push([
-        x + 32 * (1 - f) + 8 * sin(f * 8 + t * 4),
-        17 - f * (16 + 29 * rise + sin(t * 5) * 5) + 85 * (1 - show),
-      ])
+    c.save()
+    if (crawling) {
+      const head = run.snakeX(at)
+      c.translate(x, 7)
+      c.scale(rise, rise)
+      c.translate(-x, -7)
+      for (let j = 0; j <= 24; j++) {
+        const f = 1 - j / 24
+        const dx = 0.93 * f
+        const dy = level(head + dx) - level(head)
+        points.push([x + dx * 100, dy - 3 + 7 * sin(f * 12 + t * 9) - 11 * (1 - f) ** 6])
+      }
+    } else {
+      oval(x, 16, 40, 12, '#73452b')
+      oval(x, 14, 36, 10, '#352139')
+      // The muzzle and body are fully below the lip until the friends approach.
+      c.beginPath()
+      c.rect(x - 75, -150, 150, 165)
+      c.clip()
+      const reach = (97 + sin(t * 5 + at) * 6) * rise
+      for (let j = 0; j <= 20; j++) {
+        const f = j / 20
+        points.push([
+          x + 32 * (1 - f) + 8 * sin(f * 8 + t * 4),
+          19 + 55 * (1 - rise) - f * (reach * 0.62),
+        ])
+      }
     }
-    thread(points, purple ? '#793c7e' : '#54752f', 20)
-    thread(points, purple ? '#d799db' : '#a3c344', 15)
-    c.setLineDash([2, 8])
-    thread(points, '#ffe19b', 7)
-    c.setLineDash([])
-    const [sx, sy] = points[20]
-    image(purple ? 'purple' : 'green', sx - 5, sy + 8, 49, 0.14 * sin(t * 3))
+    if (rise > 0) {
+      thread(points, crawling ? '#54752f' : '#793c7e', 20)
+      thread(points, crawling ? '#a3c344' : '#d799db', 15)
+      c.setLineDash([2, 8])
+      thread(points, '#ffe19b', 7)
+      c.setLineDash([])
+      const [sx, sy] = points[points.length - 1]
+      image(crawling ? 'green' : 'purple', sx - 5, sy + 10, 57, 0.14 * sin(t * 3))
+    }
     c.restore()
-    for (const sign of [-1, 1]) leaf(x + sign * 19, 21, 21, sign * 0.88, '#44853e')
+    if (!crawling) {
+      oval(x, 22, 34, 5, '#9abc49')
+      for (const sign of [-1, 1])
+        leaf(x + sign * 23, 24, 24, sign * (0.75 + 0.42 * rise), '#42843e')
+    }
     if (since < 0.55) {
       burst(x, 0, since / 0.55)
       const dx = screen(run.position(1)) + 38
@@ -704,7 +777,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         contactShadow(x, floor, 50)
         oval(x, floor, 34, 5, color)
       }
-      if (run.rescue) {
+      if (run.rescue || run.transfer) {
         const bx = x + 6 * sin(t * 5 + i),
           by = y - 109
         rope(x, y - 40, bx, by, 3)
@@ -820,13 +893,15 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       canvas.width = width
       canvas.height = height
     }
-    const rideView = trail.long
-      ? smooth(Math.min(run.progress - entrance + 4, exit + 4 - run.progress) / 3)
-      : 0
+    trail = run.trail
+    const rideView =
+      !run.intro && trail.hasRide
+        ? smooth(Math.min(run.progress - entrance + 4, exit + 4 - run.progress) / 3)
+        : 0
     const scale = Math.min(width / mix(540, 825, rideView), height / mix(460, 625, rideView))
     w = width / scale
     h = height / scale
-    eye = run.intro ? trail.stops[4] : run.progress + 1.05
+    eye = run.intro ? milestones[4] : run.progress + 1.05
     ground = mix(
       0.66 * h + (run.intro ? 0 : trail.elevation(run.progress + 0.35) * 69),
       0.575 * h,
@@ -839,6 +914,17 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     const fw = art.forest.width * zoom,
       fh = art.forest.height * zoom
     c.drawImage(art.forest, (w - fw) * (0.5 + 0.37 * sin(eye * 0.115)), 0, fw, fh)
+    if (rideView > 0) {
+      const dusk = c.createLinearGradient(0, 0, 0, ground)
+      dusk.addColorStop(0, '#322269ed')
+      dusk.addColorStop(0.6, '#7a486ba8')
+      dusk.addColorStop(1, '#fd977228')
+      c.globalAlpha = rideView
+      c.fillStyle = dusk
+      c.fillRect(0, 0, w, ground)
+      c.globalAlpha = 1
+      if (run.rideTime !== null) fireworks(run.rideTime)
+    }
     if (run.rain > 0) {
       c.globalAlpha = run.rain
       c.drawImage(art.storm, (w - fw) * 0.5, 0, fw, fh)
@@ -849,20 +935,23 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     tubes(false)
     if (run.intro) intro()
     else {
-      for (const at of trail.snakes)
-        if (Math.abs(screen(at) - w / 2) < w / 2 + 90) {
+      for (const at of trail.snakes) {
+        const head = run.snakeX(at)
+        if (Math.abs(screen(head) - w / 2) < w / 2 + 115) {
           c.save()
-          c.translate(0, level(at))
-          snake(screen(at), at)
+          c.translate(0, level(head))
+          snake(screen(head), at)
           c.restore()
         }
-      for (const [idx, at] of trail.stops.entries()) {
-        const x = screen(at)
-        if (x > w + 100 || x < -340) continue
-        if (idx === 4) cage(x + 207, 1, run.celebrating ? smooth(run.age / 1.1) : 0)
-        else if (idx === 1 || idx === 2) monkey(x, idx)
-        else gate(x, idx)
       }
+      if (!trail.trip)
+        for (const [idx, at] of milestones.entries()) {
+          const x = screen(at)
+          if (x > w + 100 || x < -340) continue
+          if (idx === 4) cage(x + 207, 1, run.celebrating ? smooth(run.age / 1.1) : 0)
+          else if (idx === 1 || idx === 2) monkey(x, idx)
+          else gate(x, idx)
+        }
       team()
       tubes(true)
       if (run.rain > 0) rain(t, w, h, ground, run.rain, (x) => level(atScreen(x)))
@@ -871,6 +960,14 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         burst(x, -90, (run.age - 1.08) / 1.8)
         for (let j = 0; j < 3; j++) heart(x - 65 + j * 55, -176 + 10 * sin(t * 4 + j), 13)
       }
+    }
+    if (run.transfer) {
+      const wipe = smooth(1 - Math.abs(run.transfer - 0.7) / 0.43)
+      c.save()
+      c.globalAlpha = wipe
+      c.fillStyle = '#fff6dc'
+      c.fillRect(0, -ground, w, h)
+      c.restore()
     }
     if (!reduced) {
       const fade = run.intro

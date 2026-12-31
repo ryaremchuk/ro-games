@@ -1,6 +1,6 @@
 import { entrance, exit, approachSpeed, spacing, delay, ride, ridePose } from './coaster'
 import { clamp, mix, smooth } from '../course'
-import { Trail, type Way } from './trail'
+import { Trail, type Way, flags, forks, milestones, rainStart, rainEnd } from './trail'
 
 export type Player = 0 | 1
 export type Action = 'jump' | 'bark' | 'boost' | 'reach' | 'catch' | 'peel' | 'key' | 'wait'
@@ -21,9 +21,13 @@ const rescueTime = 2.25
 
 export class Journey {
   team = players.map(() => runner())
-  trail = new Trail()
+  readonly main = new Trail()
+  trail = this.main
+  forkIndex = 0
+  transfer = 0
+  private departure = 0
   choice = false
-  scared = new Map<number, number>()
+
   rideTime: number | null = null
   rider(i: Player) {
     return this.rideTime === null ? null : ridePose(this.rideTime + i * delay(this.rideTime))
@@ -46,20 +50,21 @@ export class Journey {
   }
 
   get at() {
-    return this.trail.stops[this.stop]
+    return milestones[this.stop]
   }
   get sprint() {
     return this.trail.sprinting(this.progress)
   }
   get rain() {
-    return clamp(
-      Math.min(this.progress - this.trail.world(51), this.trail.world(60) - this.progress) / 2,
-    )
+    return this.trail.trip
+      ? 0
+      : clamp(Math.min(this.progress - rainStart, rainEnd - this.progress) / 2)
   }
   get speed() {
     if (this.ready && !this.celebrating) return 0.72
     if (this.trail.pipe(this.progress)) return 6.6
     if (this.trail.turbo(this.progress)) return approachSpeed
+    if (this.trail.trip) return this.trail.trip === 'snakes' ? 1.8 : 3.4
     return this.sprint ? 3.1 : 1.5 - 0.55 * this.rain
   }
   get monkey() {
@@ -78,13 +83,14 @@ export class Journey {
     return (
       !this.intro &&
       !this.choice &&
+      !this.transfer &&
       !this.rescue &&
       !this.finished &&
       (this.progress < this.at || (this.celebrating && this.stop !== 4))
     )
   }
   get nextFork() {
-    return this.trail.forks[this.trail.choices.length]?.[0] ?? Infinity
+    return this.trail.trip ? Infinity : (forks[this.forkIndex]?.at ?? Infinity)
   }
   position(i: Player) {
     // The puppy reaches the sign first and waits there for the bunny.
@@ -95,15 +101,50 @@ export class Journey {
   }
   choose(way: Way) {
     if (!this.choice) return
-    this.trail.choose(way)
+    this.departure = this.progress
+    this.trail = new Trail(forks[this.forkIndex++][way])
+    this.progress = this.trail.start
+    this.land()
     this.choice = false
     this.cue('clear')
   }
+  // A side trail has its own coordinates. The main flag and encounters are
+  // untouched until both friends descend just beyond the original sign.
+  private returnToSign(dt: number) {
+    this.transfer = Math.max(0, this.transfer - dt)
+    if (this.transfer <= 0.7 && this.trail.trip) {
+      this.trail = this.main
+      this.progress = this.departure + 0.18
+    }
+    for (const i of players) {
+      const p = this.team[i]
+      p.air = true
+      p.height =
+        this.trail.elevation(this.position(i)) +
+        1.85 * smooth(1 - Math.abs(this.transfer - 0.7) / 0.7)
+    }
+    if (!this.transfer) this.land()
+  }
+  // Use the same moving head for drawing, hints, barking and crossing tests.
+  snakeX(at: number, progress = this.progress) {
+    if (!this.trail.crawlers.includes(at)) return at
+    return at + 1.55 * (smooth((at - progress + 1.2) / 4) - 0.5)
+  }
+  snakeRise(at: number) {
+    const scared = this.trail.scared.get(at)
+    if (scared !== undefined) return 1 - smooth((this.time - scared) / 0.38)
+    if (this.trail.crawlers.includes(at)) return 1
+    const distance = at - this.position(1)
+    return smooth((2.55 - distance) / 1.1)
+  }
   get nearby() {
     const x = this.position(1)
-    return this.trail.snakes.find(
-      (at) => !this.scared.has(at) && at > x - 0.14 && at < x + this.speed * 0.88,
-    )
+    return this.trail.snakes.find((at) => {
+      const distance = this.snakeX(at) - x
+      const range =
+        Math.min(1.55, this.speed * 0.88) + (this.trail.crawlers.includes(at) ? 0.36 : 0)
+      return !this.trail.scared.has(at) && distance > -0.14 && distance < range
+    })
   }
   jumpHint(i: Player) {
     const p = this.team[i]
@@ -113,7 +154,7 @@ export class Journey {
     return (
       this.trail.gaps.some(([a]) => soon(a)) ||
       this.trail.branches.some(([a]) => !this.trail.overWater(a) && soon(a)) ||
-      this.trail.snakes.some((at) => !this.scared.has(at) && soon(at))
+      this.trail.snakes.some((at) => !this.trail.scared.has(at) && soon(this.snakeX(at)))
     )
   }
   skip() {
@@ -132,7 +173,7 @@ export class Journey {
   }
 
   action(i: Player): Action {
-    if (this.finished || this.intro || this.rescue || this.choice) return 'wait'
+    if (this.finished || this.intro || this.rescue || this.choice || this.transfer) return 'wait'
     if (this.rideTime !== null || this.trail.pipe(this.position(i))) return 'wait'
     if (!this.ready || (this.celebrating && this.stop !== 4))
       return i === 1 && this.nearby !== undefined ? 'bark' : 'jump'
@@ -148,7 +189,7 @@ export class Journey {
     if (action === 'wait') return
     if (action === 'bark') {
       const at = this.nearby
-      if (at !== undefined) this.scared.set(at, this.time)
+      if (at !== undefined) this.trail.scared.set(at, this.time)
     } else if (action === 'jump') {
       if (p.air && !p.grace) return
       p.air = true
@@ -201,8 +242,8 @@ export class Journey {
       }
     }
     for (const at of this.trail.snakes) {
-      if (this.scared.has(at)) continue
-      if (before + i * spacing < at && x >= at) {
+      if (this.trail.scared.has(at)) continue
+      if (before + i * spacing < this.snakeX(at, before) && x >= this.snakeX(at)) {
         if (p.height - this.trail.elevation(x) > 0.14) this.cue('clear')
         else {
           p.stun = 0.38
@@ -231,7 +272,7 @@ export class Journey {
   private rideStep(dt: number) {
     if (this.rideTime === null) {
       if (
-        !this.trail.long ||
+        !this.trail.hasRide ||
         this.progress >= exit ||
         this.progress + dt * approachSpeed < entrance - 2
       )
@@ -271,6 +312,10 @@ export class Journey {
       return
     }
     if (this.finished || this.choice) return
+    if (this.transfer) {
+      this.returnToSign(dt)
+      return
+    }
     if (this.rescue) {
       this.returnTogether(dt)
       return
@@ -298,10 +343,17 @@ export class Journey {
     const before = this.progress
     this.progress = Math.min(
       this.nextFork,
-      this.celebrating ? Infinity : this.at,
+      this.trail.trip ? this.trail.end : this.celebrating ? Infinity : this.at,
       before + dt * this.speed,
     )
     for (const i of players) this.move(i, dt, before)
+    if (this.trail.trip) {
+      if (this.progress >= this.trail.end) {
+        this.transfer = 1.4
+        this.cue('reward')
+      }
+      return
+    }
     if (
       players.some((i) => this.trail.overWater(this.position(i)) && this.team[i].height < -0.78)
     ) {
@@ -314,7 +366,7 @@ export class Journey {
       this.cue('fall')
       return
     }
-    for (const flag of this.trail.checkpoints) {
+    for (const flag of flags) {
       if (this.progress >= flag && flag > this.checkpoint) {
         this.checkpoint = flag
         this.cue('flag')

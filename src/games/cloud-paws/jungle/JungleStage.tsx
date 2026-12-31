@@ -7,6 +7,7 @@ import lionSound from './lion.wav'
 import { loadArt, sources } from './art'
 import { Journey, players } from './journey'
 import type { Action, Cue } from './journey'
+import { forks, type Trip } from './trail'
 import { painter } from './paint'
 import './jungle.css'
 
@@ -79,12 +80,54 @@ function SymbolIcon({ action }: { action: Action | 'go' }) {
   )
 }
 
+const tripLabels: Record<Trip, string> = {
+  coaster: 'Ще раз на американські гірки',
+  snakes: 'У долину змій',
+  toucan: 'Вгору до туканів',
+  mushrooms: 'На грибну гірку',
+}
+
+function TripIcon({ trip }: { trip: Trip }) {
+  if (trip === 'coaster')
+    return (
+      <svg viewBox="0 0 120 90" aria-hidden style={{ width: '86%' }}>
+        {['#185477', '#27b7d3', '#b7fffa'].map((color, i) => (
+          <path
+            key={color}
+            d="M10 50 Q28 77 54 77 C105 77 96 14 58 14 C15 14 18 77 61 77 Q94 77 109 53"
+            fill="none"
+            stroke={color}
+            strokeWidth={[17, 12, 3][i]}
+            strokeLinecap="round"
+          />
+        ))}
+        <image
+          href={sources.body}
+          x="39"
+          y="26"
+          width="32"
+          height="40"
+          transform="rotate(154 55 46)"
+        />
+      </svg>
+    )
+  return (
+    <img
+      alt=""
+      src={
+        trip === 'snakes' ? sources.green : trip === 'toucan' ? sources.toucan : sources.mushroom
+      }
+    />
+  )
+}
+
 function status(run: Journey) {
   return {
     intro: run.intro,
     finished: run.finished,
     stop: run.stop,
-    choice: run.choice,
+    choice: run.choice ? forks[run.forkIndex] : undefined,
+    trip: run.trail.trip,
     ride: run.rider(0)?.kind,
     rescue: !!run.rescue,
     keys: run.keys,
@@ -184,6 +227,7 @@ export default function JungleStage({
       className="cloud-paws-stage jungle"
       data-stop={view.stop}
       data-ride={view.ride}
+      data-trip={view.trip}
       data-rescue={view.rescue || undefined}
     >
       <canvas ref={canvas} aria-label="Двоє в джунглях" />
@@ -235,21 +279,24 @@ export default function JungleStage({
 
           {view.choice ? (
             <div className="cloud-paws-fork jungle-fork" role="group" aria-label="Вибір напрямку">
-              {(['up', 'down'] as const).map((way) => (
-                <button
-                  key={way}
-                  type="button"
-                  className={
-                    'cloud-paws-fork-tile felt-button ' +
-                    (way === 'up' ? 'cloud-paws-fork-adventure' : '')
-                  }
-                  onClick={() => run.choose(way)}
-                  aria-label={way === 'up' ? 'Вгору до тукана' : 'Вниз до змій'}
-                >
-                  <img alt="" src={way === 'up' ? sources.toucan : sources.green} />
-                  <span className="cloud-paws-fork-sign" data-way={way} aria-hidden />
-                </button>
-              ))}
+              {(['up', 'down'] as const).map((way) => {
+                const trip = view.choice![way]
+                return (
+                  <button
+                    key={way}
+                    type="button"
+                    className={
+                      'cloud-paws-fork-tile felt-button ' +
+                      (way === 'up' ? 'cloud-paws-fork-adventure' : '')
+                    }
+                    onClick={() => run.choose(way)}
+                    aria-label={tripLabels[trip]}
+                  >
+                    <TripIcon trip={trip} />
+                    <span className="cloud-paws-fork-sign" data-way={way} aria-hidden />
+                  </button>
+                )
+              })}
             </div>
           ) : (
             players.map((i) => {

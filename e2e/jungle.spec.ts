@@ -1,6 +1,8 @@
 import { test, expect } from '@playwright/test'
 
-test('Two children ride the long fork, recover together and rescue the lion', async ({ page }) => {
+test('Two children ride between the forks, return from both side trails, recover together and rescue the lion', async ({
+  page,
+}) => {
   test.setTimeout(140000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -34,6 +36,9 @@ test('Two children ride the long fork, recover together and rescue the lion', as
     await tap(i, 'Стрибнути')
   }
   await jump(1)
+  await snap('hole')
+  await page.getByRole('button', { name: 'Гавкнути на змію' }).waitFor()
+  await snap('snake')
   await tap(1, 'Гавкнути на змію')
   await snap('branch')
   await tap(1, 'Підсадити друга')
@@ -50,24 +55,47 @@ test('Two children ride the long fork, recover together and rescue the lion', as
   await tap(1, 'Почистити банан')
   const fork = page.getByRole('group', { name: 'Вибір напрямку' })
   await expect(fork).toBeVisible({ timeout: 8000 })
+  await expect(fork.getByRole('button', { name: 'Вгору до туканів' })).toBeVisible()
   await snap('fork')
   await page.setViewportSize({ width: 1112, height: 834 })
-  await page.getByRole('button', { name: 'Вгору до тукана' }).tap()
+  await page.getByRole('button', { name: 'У долину змій' }).tap()
+  await expect(stage).toHaveAttribute('data-trip', 'snakes')
+  await page.getByRole('button', { name: 'Гавкнути на змію' }).waitFor()
+  await snap('valley')
+  await tap(1, 'Гавкнути на змію')
+  await page.waitForSelector('.jungle:not([data-trip])', { timeout: 15000 })
+  await tap(1, 'Гавкнути на змію')
   // The coaster carries both players through the open air without a jump tap.
   for (let i = 0; i < 4; i++) {
-    await expect(stage).toHaveAttribute('data-ride', 'loop', { timeout: 10000 })
+    await page.waitForSelector('.jungle[data-ride="loop"]', { timeout: 10000 })
     if (!i) await snap('loop')
     if (i < 3) {
-      await expect(stage).toHaveAttribute('data-ride', 'flight')
-      if (!i) await snap('flight')
+      await page.waitForSelector('.jungle[data-ride="flight"]', { timeout: 5000 })
+      if (!i) {
+        await page.waitForTimeout(220)
+        await snap('flight')
+      }
     }
+  }
+  for (let i = 0; i < 2; i++) {
+    await tap(1, 'Гавкнути на змію')
+    await page.waitForSelector('.jungle-pad button[aria-label="Гавкнути на змію"]', {
+      state: 'hidden',
+    })
   }
   await Promise.all([jump(1), jump(0)])
   await tap(1, 'Гавкнути на змію')
   await snap('shower')
   await tap(1, 'Зловити банан')
   await tap(0, 'Почистити банан')
-  await page.getByRole('button', { name: 'Вниз до змій' }).tap()
+  await expect(fork).toBeVisible({ timeout: 8000 })
+  await expect(fork.getByRole('button', { name: 'Ще раз на американські гірки' })).toBeVisible()
+  await snap('fork2')
+  await page.getByRole('button', { name: 'На грибну гірку' }).tap()
+  await expect(stage).toHaveAttribute('data-trip', 'mushrooms')
+  await page.waitForTimeout(1500)
+  await snap('mushrooms')
+  await page.waitForSelector('.jungle:not([data-trip])', { timeout: 12000 })
   await tap(1, 'Гавкнути на змію')
   await tap(0, 'Підсадити друга')
   await tap(1, 'Дострибнути до дзвіночка')
