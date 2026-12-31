@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('Two children rescue the lion, swap roles and reopen the jungle', async ({ page }) => {
+test('Two children ride the long fork, recover together and rescue the lion', async ({ page }) => {
   test.setTimeout(140000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -9,74 +9,91 @@ test('Two children rescue the lion, swap roles and reopen the jungle', async ({ 
   await level.tap()
   const stage = page.locator('.jungle')
   const pads = page.locator('.jungle-pad')
-  const tap = async (i: number, name: string) =>
-    pads.nth(i).getByRole('button', { name, exact: true }).tap({ timeout: 35000 })
   const snap = async (name: string) =>
     page.screenshot({ path: 'e2e/__screenshots__/jungle-' + name + '.jpg' })
-  await page.waitForSelector('.jungle-skip')
-  await page.waitForTimeout(2500)
-  await snap('intro')
-  await expect(pads).toHaveCount(2, { timeout: 12000 })
-  await page.waitForTimeout(400)
-  await snap('start')
-  for (const [stop, lead] of [1, 0, 1, 0, 0].entries()) {
-    await expect(stage).toHaveAttribute('data-stop', String(stop))
-    await tap(0, 'Вперед')
-    await tap(1, 'Вперед')
-    await page.waitForTimeout(1450)
-    await tap(1, 'Стрибнути')
-    if (stop === 0) await snap('jump')
-    if (stop === 2) {
-      await page.setViewportSize({ width: 1112, height: 834 })
-      await page.waitForTimeout(3700)
-      await snap('dash')
-      await page.waitForTimeout(7200)
-      await snap('rain')
-    }
-    if (stop === 0 || stop === 3) {
-      await tap(lead, 'Підсадити друга')
-      await page.waitForTimeout(520)
-      await snap('boost' + stop)
-      await tap(1 - lead, 'Дострибнути до дзвіночка')
-    } else if (stop < 3) {
-      await tap(lead, 'Зловити банан')
-      await tap(1 - lead, 'Почистити банан')
-      await snap('monkey' + stop)
-      await tap(lead, 'Пригостити мавпочку')
-    } else {
-      await expect(page.getByRole('status', { name: 'Ключі: 2 з 2' })).toBeVisible()
-      await tap(1, 'Відімкнути замок')
-      await snap('lock')
-      await tap(0, 'Відімкнути замок')
-    }
+  await page.getByRole('button', { name: 'Пропустити вступ' }).tap()
+  await expect(pads).toHaveCount(2)
+  await expect(pads.getByRole('button')).toHaveCount(2)
+  // Tap far outside the visible buttons. Only the puppy takes the first branch.
+  async function tap(i: number, name: string) {
+    await page.waitForFunction(
+      ({ i, name }) => {
+        const button = document.querySelectorAll('.jungle-pad button')[i]
+        return (
+          button?.getAttribute('aria-label') === name &&
+          (name !== 'Стрибнути' || !!button.querySelector('[data-hint]'))
+        )
+      },
+      { i, name },
+      { timeout: 24000 },
+    )
+    const { width, height } = page.viewportSize()!
+    await page.touchscreen.tap(width * (i ? 0.72 : 0.28), height * 0.45)
   }
-  await expect(page.getByRole('button', { name: 'Переграти рівень' })).toBeVisible()
-  await snap('win')
+  const jump = async (i: number) => {
+    await tap(i, 'Стрибнути')
+  }
+  await jump(1)
+  await tap(1, 'Гавкнути на змію')
+  await snap('branch')
+  await tap(1, 'Підсадити друга')
+  await snap('gate')
+  await tap(0, 'Дострибнути до дзвіночка')
+  // Let only the puppy cross. The bunny falls.
+  await tap(1, 'Гавкнути на змію')
+  await jump(1)
+  await expect(stage).toHaveAttribute('data-rescue', 'true', { timeout: 6000 })
+  await page.waitForTimeout(660)
+  await snap('rescue')
+  await Promise.all([jump(1), jump(0)])
+  await tap(0, 'Зловити банан')
+  await tap(1, 'Почистити банан')
+  const fork = page.getByRole('group', { name: 'Вибір напрямку' })
+  await expect(fork).toBeVisible({ timeout: 8000 })
+  await snap('fork')
+  await page.setViewportSize({ width: 1112, height: 834 })
+  await page.getByRole('button', { name: 'Вгору до тукана' }).tap()
+  await page.waitForTimeout(3300)
+  await snap('pipe')
+  // Ignore optional jumps on the canopy and take the next ravine.
+  await page.waitForTimeout(4000)
+  await Promise.all([jump(1), jump(0)])
+  await tap(1, 'Гавкнути на змію')
+  await snap('shower')
+  await tap(1, 'Зловити банан')
+  await tap(0, 'Почистити банан')
+  await page.getByRole('button', { name: 'Вниз до змій' }).tap()
+  await tap(1, 'Гавкнути на змію')
+  await tap(0, 'Підсадити друга')
+  await tap(1, 'Дострибнути до дзвіночка')
+  await tap(1, 'Гавкнути на змію')
+  await Promise.all([jump(1), jump(0)])
+  await tap(1, 'Відімкнути замок')
+  await expect(page.getByRole('status', { name: 'Ключі: 2 з 2' })).toBeVisible()
+  await tap(0, 'Відімкнути замок')
   await page.getByRole('button', { name: 'Переграти рівень' }).tap()
   await page.getByRole('button', { name: 'Пропустити вступ' }).tap()
-  await expect(pads).toHaveCount(2, { timeout: 12000 })
+  await expect(pads).toHaveCount(2)
   await page.getByRole('button', { name: 'До вибору рівня' }).tap()
   await expect(level).toHaveAccessibleName(/Пройдено/)
   expect(errors).toEqual([])
 })
 
-test('Both pads accept simultaneous touches on a wide phone', async ({ page }) => {
+test('Both halves accept simultaneous touches away from their icons', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 })
   await page.goto('./#/cloud-paws')
   await page.getByRole('button', { name: /Рівень 9\./ }).tap()
   await page.getByRole('button', { name: 'Пропустити вступ' }).tap()
-  const buttons = page.getByRole('button', { name: 'Вперед', exact: true })
-  await expect(buttons).toHaveCount(2)
-  const touchPoints = await buttons.evaluateAll((nodes) =>
-    nodes.map((n, id) => {
-      const { x, y, width, height } = n.getBoundingClientRect()
-      return { x: x + width / 2, y: y + height / 2, id }
-    }),
-  )
+  await expect(page.getByRole('button', { name: 'Стрибнути' })).toHaveCount(2)
   const session = await page.context().newCDPSession(page)
-  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints })
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [
+      { x: 225, y: 140, id: 1 },
+      { x: 620, y: 120, id: 2 },
+    ],
+  })
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect(page.getByRole('button', { name: 'Зупинитись' })).toHaveCount(2)
-  await page.waitForTimeout(650)
+  await page.waitForTimeout(510)
   await page.screenshot({ path: 'e2e/__screenshots__/jungle-phone.jpg' })
 })

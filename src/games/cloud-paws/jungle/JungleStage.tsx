@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import AppLoader from '../../../shared/AppLoader'
 import retry from '../../../shared/art/retry.webp'
 import { playTone, getAudioContext } from '../../../shared/audio'
+import barkSound from './bark.wav'
 import lionSound from './lion.wav'
 import { loadArt, sources } from './art'
 import { Journey, players } from './journey'
-import type { Action, Cue, Player } from './journey'
+import type { Action, Cue } from './journey'
 import { painter } from './paint'
 import './jungle.css'
 
@@ -15,7 +16,7 @@ const labels = {
   reach: 'Дострибнути до дзвіночка',
   catch: 'Зловити банан',
   peel: 'Почистити банан',
-  give: 'Пригостити мавпочку',
+  bark: 'Гавкнути на змію',
   key: 'Відімкнути замок',
   wait: 'Почекати друга',
 }
@@ -25,12 +26,14 @@ const tones: Record<Cue, number> = {
   reach: 546,
   catch: 665,
   peel: 817,
-  give: 720,
+  bark: 210,
+  flag: 933,
+  fall: 165,
   key: 910,
   wait: 0,
   bump: 159,
   win: 523,
-  go: 330,
+
   reward: 1047,
   ring: 1250,
   clear: 800,
@@ -38,9 +41,9 @@ const tones: Record<Cue, number> = {
 const names = ['Зайчик', 'Песик']
 const colors = ['#60d9f3', '#ff8274']
 
-function SymbolIcon({ action }: { action: Action | 'go' | 'pause' }) {
-  if (action === 'catch' || action === 'give')
-    return <img src={sources[action === 'catch' ? 'banana' : 'monkey']} alt="" />
+function SymbolIcon({ action }: { action: Action | 'go' }) {
+  if (action === 'catch' || action === 'bark')
+    return <img src={sources[action === 'catch' ? 'banana' : 'green']} alt="" />
   return (
     <svg
       viewBox="0 0 64 64"
@@ -52,7 +55,7 @@ function SymbolIcon({ action }: { action: Action | 'go' | 'pause' }) {
       aria-hidden
     >
       {action === 'go' && <path d="M12 32H51L33 14M51 32L33 50" />}
-      {action === 'pause' && <path d="M21 15V49M43 15V49" />}
+
       {action === 'wait' && <circle cx="32" cy="32" r="8" fill="currentColor" />}
       {action === 'key' && (
         <>
@@ -81,12 +84,12 @@ function status(run: Journey) {
     intro: run.intro,
     finished: run.finished,
     stop: run.stop,
+    choice: run.choice,
+    rescue: !!run.rescue,
     keys: run.keys,
     pads: players.map((i) => ({
       action: run.action(i),
-      jumpHint: run.nearSnake(i),
-      walking: run.team[i].walking,
-      arrived: run.team[i].distance === run.at,
+      jumpHint: run.jumpHint(i),
     })),
   }
 }
@@ -101,23 +104,24 @@ export default function JungleStage({
   onComplete: () => void
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const sound = useRef<AudioBuffer | null>(null)
+  const sound = useRef<Partial<Record<Cue, AudioBuffer>>>({})
   const voice = useRef<AudioBufferSourceNode | null>(null)
   const [run] = useState(
     () =>
       new Journey((cue) => {
-        if (cue === 'win') {
-          onComplete()
-          if (sound.current) {
-            const ctx = getAudioContext()
-            const source = ctx.createBufferSource()
-            source.buffer = sound.current
-            const gain = ctx.createGain()
-            gain.gain.value = 0.64
-            source.connect(gain).connect(ctx.destination)
-            source.start()
-            voice.current = source
-          }
+        if (cue === 'win') onComplete()
+        const buffer = sound.current[cue]
+        if (buffer) {
+          const ctx = getAudioContext()
+          const source = ctx.createBufferSource()
+          source.buffer = buffer
+          const gain = ctx.createGain()
+          gain.gain.value = cue === 'bark' ? 0.42 : 0.64
+          source.connect(gain).connect(ctx.destination)
+          voice.current?.stop()
+          source.start()
+          voice.current = source
+          if (cue === 'bark') return
         }
         playTone(tones[cue], cue === 'ring' ? 650 : 190, 'sine', 0.09)
         if (cue === 'reward' || cue === 'ring' || cue === 'win')
@@ -132,13 +136,17 @@ export default function JungleStage({
     let disposed = false,
       frame = 0
     const ctx = getAudioContext()
-    void fetch(lionSound)
-      .then((r) => r.arrayBuffer())
-      .then((b) => ctx.decodeAudioData(b))
-      .then((buffer) => {
-        sound.current = buffer
-      })
-      .catch(() => {})
+    for (const [cue, url] of [
+      ['win', lionSound],
+      ['bark', barkSound],
+    ] as const)
+      void fetch(url)
+        .then((r) => r.arrayBuffer())
+        .then((b) => ctx.decodeAudioData(b))
+        .then((buffer) => {
+          if (!disposed) sound.current[cue] = buffer
+        })
+        .catch(() => {})
     void loadArt()
       .then((art) => {
         if (disposed) return
@@ -149,20 +157,11 @@ export default function JungleStage({
           run.tick(Math.max(0, Math.min(0.05, (now - last) / 1000)))
           last = now
           draw()
-          const next = [
-            run.intro,
-            run.finished,
-            run.stop,
-            ...players.flatMap((i) => [
-              run.action(i),
-              run.nearSnake(i),
-              run.team[i].walking,
-              run.team[i].distance === run.at,
-            ]),
-          ].join()
+          const view = status(run)
+          const next = JSON.stringify(view)
           if (signature !== next) {
             signature = next
-            setView(status(run))
+            setView(view)
           }
           frame = requestAnimationFrame(animate)
         }
@@ -179,12 +178,12 @@ export default function JungleStage({
     }
   }, [run])
 
-  function press(i: Player, move: boolean) {
-    if (move) run.walk(i)
-    else run.act(i)
-  }
   return (
-    <div className="cloud-paws-stage jungle" data-stop={view.stop}>
+    <div
+      className="cloud-paws-stage jungle"
+      data-stop={view.stop}
+      data-rescue={view.rescue || undefined}
+    >
       <canvas ref={canvas} aria-label="Двоє в джунглях" />
       {!loaded && !failed && <AppLoader />}
       <button
@@ -231,45 +230,68 @@ export default function JungleStage({
               </span>
             ))}
           </div>
-          {players.map((i) => {
-            const { action, jumpHint, walking, arrived } = view.pads[i]
-            return (
-              <div
-                key={i}
-                className="jungle-pad"
-                role="group"
-                aria-label={names[i]}
-                style={{ color: colors[i] }}
-              >
-                <img className="jungle-face" src={i === 0 ? sources.body : sources.dog} alt="" />
-                {[true, false].map((move) => {
-                  const inactive = move ? arrived : action === 'wait'
-                  const hint = !inactive && (move ? !walking : action !== 'jump' || jumpHint)
-                  return (
-                    <button
-                      key={String(move)}
-                      type="button"
-                      className="felt-button"
-                      data-hint={hint || undefined}
-                      aria-label={move ? (walking ? 'Зупинитись' : 'Вперед') : labels[action]}
-                      aria-disabled={inactive}
-                      onPointerDown={(e) => {
-                        if (e.button === 0) {
-                          e.preventDefault()
-                          press(i, move)
-                        }
-                      }}
-                      onClick={(e) => {
-                        if (e.detail === 0) press(i, move)
-                      }}
+
+          {view.choice ? (
+            <div className="cloud-paws-fork jungle-fork" role="group" aria-label="Вибір напрямку">
+              {(['up', 'down'] as const).map((way) => (
+                <button
+                  key={way}
+                  type="button"
+                  className={
+                    'cloud-paws-fork-tile felt-button ' +
+                    (way === 'up' ? 'cloud-paws-fork-adventure' : '')
+                  }
+                  onClick={() => run.choose(way)}
+                  aria-label={way === 'up' ? 'Вгору до тукана' : 'Вниз до змій'}
+                >
+                  <img alt="" src={way === 'up' ? sources.toucan : sources.green} />
+                  <span className="cloud-paws-fork-sign" data-way={way} aria-hidden />
+                </button>
+              ))}
+            </div>
+          ) : (
+            players.map((i) => {
+              const { action, jumpHint } = view.pads[i]
+              return (
+                <div
+                  key={i}
+                  className="jungle-pad"
+                  role="group"
+                  aria-label={names[i]}
+                  style={{ color: colors[i] }}
+                >
+                  <button
+                    type="button"
+                    aria-label={labels[action]}
+                    aria-disabled={action === 'wait'}
+                    onPointerDown={(e) => {
+                      if (e.button === 0) {
+                        e.preventDefault()
+                        run.act(i)
+                      }
+                    }}
+                    onClick={(e) => {
+                      if (e.detail === 0) run.act(i)
+                    }}
+                  >
+                    <span
+                      className="jungle-hint felt-button"
+                      data-hint={
+                        (action !== 'wait' && (action !== 'jump' || jumpHint)) || undefined
+                      }
                     >
-                      <SymbolIcon action={move ? (walking ? 'pause' : 'go') : action} />
-                    </button>
-                  )
-                })}
-              </div>
-            )
-          })}
+                      <img
+                        className="jungle-face"
+                        src={i === 0 ? sources.body : sources.dog}
+                        alt=""
+                      />
+                      <SymbolIcon action={action} />
+                    </span>
+                  </button>
+                </div>
+              )
+            })
+          )}
         </>
       )}
     </div>

@@ -6,90 +6,75 @@ function game() {
   const cues: Cue[] = []
   const run = new Journey((cue) => cues.push(cue))
   run.skip()
-  function advance(seconds: number) {
-    for (let i = 0; i < Math.round(seconds * 60); i++) run.tick(1 / 60)
+  function until(done: () => boolean) {
+    for (let i = 0; i < 1200 && !done(); i++) run.tick(1 / 60)
+    expect(done()).toBe(true)
   }
-  return { run, advance, cues }
+  return { run, cues, until }
 }
-
-it('keeps the partners on screen and waits for both before a boost', () => {
-  const { run, advance } = game()
-  run.walk(1)
-  advance(6)
-  expect(run.team[1].distance).toBeLessThan(1.2)
-  expect(run.ready).toBe(false)
-  run.walk(0)
-  advance(8)
-  expect(run.ready).toBe(true)
+it('runs from the start, splits across two paths and barks for both friends', () => {
+  const { run, until, cues } = game()
+  until(() => run.jumpHint(0))
+  run.act(0)
+  until(() => run.action(1) === 'bark')
+  run.act(1)
+  until(() => run.progress > 4.7)
+  expect(run.team[0].upper).toBe(true)
+  expect(run.team[1].upper).toBe(false)
+  expect(cues).not.toContain('bump')
+  expect(run.scared.has(4.6)).toBe(true)
+  until(() => run.progress === run.at)
   run.act(0)
   expect(run.step).toBe(0)
   run.act(1)
   expect(run.action(0)).toBe('reach')
-  run.act(1)
-  advance(3)
-  expect(run.stop).toBe(0)
   run.act(0)
-  advance(3)
-  expect(run.stop).toBe(1)
+  until(() => run.stop === 1)
+  expect(run.progress).toBeGreaterThan(9)
 })
 
-it('a jump avoids the snake and a missed jump recovers on its own', () => {
-  const { run, advance, cues } = game()
-  for (const i of players) run.walk(i)
-  advance(1.75)
+it.each(players)('returns both friends to the flag when only player %i misses', (miss) => {
+  const { run, until } = game()
+  until(() => run.ready)
   run.act(1)
-  advance(1)
-  expect(cues).toContain('clear')
-  expect(run.team[0].stun).toBeGreaterThan(0)
-  advance(4)
-  expect(run.ready).toBe(true)
+  run.act(0)
+  const other = miss === 0 ? 1 : 0
+  until(() => run.progress >= 13.1 && run.jumpHint(other))
+  run.act(other)
+  until(() => !!run.rescue)
+  expect(run.team[miss].height).toBeLessThan(-0.7)
+  expect(run.team[other].height).toBeGreaterThan(0)
+  until(() => !run.rescue)
+  expect(run.progress).toBe(12.4)
+  expect(run.moving).toBe(true)
+  expect(run.team.every((p) => !p.air)).toBe(true)
 })
 
-it('changes pace on the bridge and in the shower, and restores the quick walk', () => {
-  const { run } = game()
-  for (const [at, speed] of [
-    [0, 1.5],
-    [24, 3.1],
-    [35, 1.5],
-    [41, 0.85],
-    [49, 1.5],
-  ]) {
-    for (const p of run.team) p.distance = at
-    expect(run.speed).toBeCloseTo(speed)
+for (const first of ['up', 'down'] as const)
+  for (const second of ['up', 'down'] as const) {
+    it.each([20, 60])(`completes ${first}/${second} on the hints at %i fps`, (fps) => {
+      const { run, cues } = game()
+      let maxSpeed = 0,
+        waited = false
+      for (let i = 0; i < fps * 120 && !run.finished; i++) {
+        if (run.position(1) === run.nextFork + 0.46 && !run.choice) waited = true
+        if (run.choice) {
+          expect(waited).toBe(true)
+          expect(run.progress).toBe(run.nextFork)
+          run.choose(run.trail.choices.length ? second : first)
+          waited = false
+        }
+        for (const id of players) {
+          const action = run.action(id)
+          if ((action !== 'jump' && action !== 'wait') || run.jumpHint(id)) run.act(id)
+        }
+        maxSpeed = Math.max(maxSpeed, run.speed)
+        run.tick(1 / fps)
+        expect(run.rescue, 'at ' + run.progress).toBe(0)
+      }
+      expect(run.progress).toBe(first === 'up' ? 115 : 83)
+      expect(run.keys).toBe(2)
+      expect(maxSpeed).toBe(6.6)
+      expect(cues.filter((c) => c === 'win')).toHaveLength(1)
+    })
   }
-})
-
-it('alternates catchers, gives each a key and requires both locks exactly once', () => {
-  const { run, advance, cues } = game()
-  for (const stop of [0, 1, 2, 3, 4]) {
-    expect(run.stop).toBe(stop)
-    for (const i of players) run.walk(i)
-    advance(32)
-    if (stop === 4) break
-    const lead = stop === 0 || stop === 2 ? 1 : 0
-    const other = lead === 1 ? 0 : 1
-    if (run.monkey) {
-      expect(run.action(lead)).toBe('catch')
-      advance(2.2)
-      run.act(lead)
-      advance(1.6)
-      expect(run.action(other)).toBe('peel')
-      run.act(other)
-      expect(run.action(lead)).toBe('give')
-      run.act(lead)
-    } else {
-      run.act(lead)
-      run.act(other)
-    }
-    advance(3)
-  }
-  expect(run.keys).toBe(2)
-  run.act(0)
-  run.act(0)
-  advance(3)
-  expect(run.finished).toBe(false)
-  run.act(1)
-  advance(3)
-  expect(run.finished).toBe(true)
-  expect(cues.filter((c) => c === 'win')).toHaveLength(1)
-})

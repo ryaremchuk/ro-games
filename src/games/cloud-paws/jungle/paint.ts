@@ -1,8 +1,9 @@
+import { shower } from './shower'
 import { clamp, mix, smooth } from '../course'
 import { stageDrawing } from '../drawing'
 import { createHeroRig } from '../hero'
 import type { Art } from './art'
-import { Journey, players, snakes, spacing, stops } from './journey'
+import { Journey, players } from './journey'
 
 const blue = '#48cdf5',
   red = '#ff7560'
@@ -130,16 +131,24 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
   function bushes() {
     for (let j = Math.floor((eye - w / 200) * 0.8) - 1; j < (eye + w / 200) * 0.8 + 1; j++) {
       const x = (j - eye * 0.8) * 125 + w / 2
-      const size = 38 + 21 * sin(j * 71)
-      for (let i = -2; i <= 2; i++)
-        leaf(
-          x,
-          2,
-          size * (1 + 0.24 * cos(j + i)),
-          i * 0.62 + 0.05 * sin(t + j),
-          ['#236953', '#338755', '#78ae3c', '#459654', '#27744f'][i + 2],
-        )
-      if (j % 3 === 0) image('flower', x + 28, 0, 44, 0.22)
+      if (
+        !trail.overWater(atScreen(x)) &&
+        (atScreen(x) < trail.bridge[0] || atScreen(x) > trail.bridge[1])
+      ) {
+        c.save()
+        c.translate(0, level(atScreen(x)))
+        const size = 38 + 21 * sin(j * 71)
+        for (let i = -2; i <= 2; i++)
+          leaf(
+            x,
+            2,
+            size * (1 + 0.24 * cos(j + i)),
+            i * 0.62 + 0.05 * sin(t + j),
+            ['#236953', '#338755', '#78ae3c', '#459654', '#27744f'][i + 2],
+          )
+        if (j % 3 === 0) image('flower', x + 28, 0, 44, 0.22)
+        c.restore()
+      }
       const length = 50 + 40 * cos(j * 8)
       const top = -ground
       thread(
@@ -160,131 +169,211 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         )
     }
   }
-  // Clip the turf between the banks so the lagoon shows through the planks.
-  function trail() {
-    const left = screen(23),
-      right = screen(35)
-    if (left >= w || right <= 0) {
-      bushes()
-      floor()
-      return
-    }
-    c.save()
+  const trail = run.trail
+  const level = (at: number) => -100 * trail.elevation(at)
+  const atScreen = (x: number) => eye + (x - w / 2) / 100
+  // Reuse one sampled contour for the soil, grass, shadow and blanket stitch.
+  function ribbon(a: number, b: number, top: number, bottom: number, fill: string | CanvasPattern) {
+    if (b <= a) return
     c.beginPath()
-    c.rect(0, -ground, w, h)
-    c.rect(left, -85, right - left, h)
-    c.clip('evenodd')
-    bushes()
-    floor()
-    c.restore()
-    const water = c.createLinearGradient(0, 40, 0, h - ground)
-    water.addColorStop(0, '#116766')
-    water.addColorStop(0.55, '#339999')
-    water.addColorStop(1, '#124957')
+    for (let x = a; x < b; x += 7) c.lineTo(x, level(atScreen(x)) + top)
+    c.lineTo(b, level(atScreen(b)) + top)
+    c.lineTo(b, level(atScreen(b)) + bottom)
+    for (let x = b; x > a; x -= 7) c.lineTo(x, level(atScreen(x)) + bottom)
+    c.lineTo(a, level(atScreen(a)) + bottom)
+    c.closePath()
+    c.fillStyle = fill
+    c.fill()
+  }
+  const earth = c.createPattern(art.earth, 'repeat')!
+  const grass = c.createPattern(art.grass, 'repeat')!
+  function bank(a: number, b: number) {
+    a = Math.max(-10, a)
+    b = Math.min(w + 10, b)
+    if (a >= b) return
+    const mat = new DOMMatrix().translate(screen(0) % 256, 0)
+    earth.setTransform(mat.scale(256 / art.earth.width))
+    grass.setTransform(mat.scale(256 / art.grass.width))
+    ribbon(a, b, 0, h, earth)
+    ribbon(a, b, 38, h, '#39183588')
+    ribbon(a, b, 34, 59, '#36183366')
+    ribbon(a, b, -7, 51, grass)
+    ribbon(a, b, 29, 51, '#27432042')
+    ribbon(a, b, -6, 0, '#fffbad65')
+    c.beginPath()
+    for (let x = a; x <= b; x += 6) c.lineTo(x, level(atScreen(x)) + 43)
+    c.setLineDash([6, 7])
+    c.strokeStyle = '#fff6b9bf'
+    c.lineWidth = 2
+    c.stroke()
+    c.setLineDash([])
+  }
+  function lagoon() {
+    const water = c.createLinearGradient(0, 40, 0, h - ground + 100)
+    water.addColorStop(0, '#179895')
+    water.addColorStop(1, '#103751')
     c.fillStyle = water
-    c.fillRect(left, 35, right - left, h)
-    rope(left, 36, right, 36)
-    for (let j = 0; j < 30; j++) {
-      const x = left + j * 40
-      if (x < -80 || x > w) continue
-      const y = 2 * sin(j + t * 5)
-      box(x, -9 + y, 39, 63, 6, '#63382d')
-      box(x, -9 + y, 38, 54, 5, j % 2 ? '#d99048' : '#ebac61')
-      box(x + 2, -7 + y, 34, 4, 2, '#ffdc87')
-      oval(x + 20, 35 + y, 4, 3, '#743c2d')
-      oval(x + 19, 34 + y, 2, 1, '#f7db96')
-      for (let k = 0; k < 3; k++)
-        oval(
-          x + 21 + 7 * sin(j + k + t),
-          75 + ((j * 7 + k * 31) % 71),
-          12 + 6 * cos(j + t),
-          1.6,
-          '#d5ffe87a',
+    c.fillRect(0, 54, w, h)
+    for (let j = 0; j < w / 7; j++) {
+      const x = (j * 157 + t * 9) % w
+      oval(x, 68 + ((j * 29) % 149) + sin(t * 3 + j) * 3, 8 + 5 * cos(j + t), 1.6, '#e1fff885')
+    }
+  }
+  function landscape() {
+    lagoon()
+    bushes()
+    let start = -20
+    const [l, r] = trail.bridge
+    for (const [a, b] of [trail.gaps[0], trail.bridge, ...trail.gaps.slice(1)]) {
+      bank(start, screen(a))
+      start = screen(b)
+    }
+    bank(start, w + 20)
+    if (screen(l) < w && screen(r) > 0) {
+      for (let j = 0; j < 15; j++) {
+        const at = l + j * 0.4,
+          x = screen(at),
+          y = level(at)
+        c.save()
+        c.translate(x, y)
+        c.rotate(Math.atan2(level(at + 0.4) - y, 40))
+        box(-2, -9, 45, 63, 6, '#63382d')
+        box(-2, -9, 44, 54, 5, j % 2 ? '#d99048' : '#ebac61')
+        box(0, -7, 36, 4, 2, '#ffdc87')
+        oval(20, 35, 4, 3, '#743c2d')
+        c.restore()
+        if (j % 5 === 0) rope(x, y - 73, x, y - 4, 11)
+        const rail = (k: number) => level(l + k * 0.4) - 64 + 21 * Math.abs(sin((k * pi) / 5))
+        rope(x, rail(j), x + 40, rail(j + 1), 5)
+      }
+    }
+    for (let j = Math.floor(atScreen(0)) - 1; j < atScreen(w) + 1; j++) {
+      if (trail.overWater(j) || (j >= l && j < r)) continue
+      const x = screen(j),
+        y = level(j)
+      if (j % 3 === 1) image('flower', x, y + 71, 38, 0.25)
+      if (j % 5 === 2) image('mushroom', x, y + 1, 42)
+      for (let k = -2; k <= 2; k++)
+        leaf(x, h - ground + 16, 54 + 28 * sin(j * 5 + k), k * 0.57, k % 2 ? '#164f46' : '#24614b')
+    }
+    for (const [a, b] of trail.branches) {
+      if (screen(a) > w || screen(b) < 0) continue
+      const count = Math.ceil((b - a) / 1.6),
+        step = (b - a) / count
+      for (let j = 0; j < count; j++) {
+        const at = a + j * step
+        const x = screen(at),
+          y = -100 * trail.branchHeight(at)
+        c.drawImage(art.branch, x - 5, y - 5, step * 100 + 10, 53)
+        image('spark', x + step * 50, y - 23 + sin(t * 4 + j) * 4, 17, 0.15)
+      }
+    }
+    for (const at of trail.checkpoints) {
+      const x = screen(at)
+      if (x < -100 || x > w + 60) continue
+      image('flag', x, level(at) + 4, 80, 0.04 * sin(t * 5))
+      if (run.checkpoint === at && !run.rescue && at > 0)
+        burst(x, level(at) - 63, (run.progress - at) / 1.35)
+    }
+    for (const at of [27, 31, 35, 39, 62, 64]) {
+      const pos = trail.world(at)
+      if (trail.route(pos) === 'up' && Math.abs(screen(pos) - w / 2) < w / 2 + 60)
+        image(
+          'toucan',
+          screen(pos),
+          level(pos) - 42 - 23 * Math.abs(sin(t * 4)),
+          61,
+          0.15 * sin(t * 4),
         )
     }
-    for (let j = 0; j <= 6; j++) {
-      const x = left + j * 200
-      box(x - 8, -85, 16, 81, 6, '#77452f')
-      box(x - 5, -84, 6, 72, 3, '#ce8a46')
-      rope(x, -70, x, -54, 12)
-      if (j === 6) break
-      for (let k = 0; k < 5; k++) {
-        const y = (i: number) => -65 + 25 * sin((i * pi) / 5)
-        rope(x + k * 40, y(k), x + k * 40 + 40, y(k + 1), 5)
+    for (const [a] of trail.gaps) {
+      if (screen(a) < -50 || screen(a) > w + 80) continue
+      for (let j = 0; j < 3; j++)
+        image('spark', screen(a) - 45 + j * 29, -43 - j * 31 + 4 * sin(t * 6 + j), 18 + j * 3, 0.1)
+    }
+  }
+
+  function tubes(front: boolean) {
+    for (const [a, b] of trail.pipes) {
+      if (screen(a) > w + 50 || screen(b) < -50) continue
+      const line = (offset: number, width: number, color: string) => {
+        c.beginPath()
+        for (let x = screen(a); x < screen(b); x += 4) c.lineTo(x, level(atScreen(x)) + offset)
+        c.lineTo(screen(b), level(b) + offset)
+        c.strokeStyle = color
+        c.lineWidth = width
+        c.lineCap = 'butt'
+        c.stroke()
+      }
+      if (!front) {
+        ribbon(screen(a), screen(b), -93, 46, '#135571ac')
+        ribbon(screen(a), screen(b), -86, 38, '#74eeff80')
+        line(40, 7, '#ffe687')
+        for (const at of [a, b]) {
+          oval(screen(at), level(at) - 23, 17, 67, '#14455187')
+        }
+        continue
+      }
+      line(-87, 7, '#c5fcffca')
+      line(-72, 9, '#eeffff38')
+      line(34, 5, '#9cffffda')
+      for (const at of [a, b]) {
+        const x = screen(at),
+          y = level(at) - 23
+        c.beginPath()
+        c.ellipse(x, y, 17, 67, 0, -pi / 2, pi / 2)
+        c.strokeStyle = '#90502f'
+        c.lineWidth = 15
+        c.stroke()
+        c.strokeStyle = '#ffc654'
+        c.lineWidth = 10
+        c.stroke()
+        c.strokeStyle = '#fff2aa'
+        c.lineWidth = 3
+        c.stroke()
       }
     }
   }
-  function floor() {
-    const offset = -(eye * 100 - w / 2) % 200
-    for (let x = offset - 200; x < w; x += 200) {
-      c.drawImage(art.earth, x, 7, 201, h - ground)
-      c.drawImage(art.grass, x, -7, 201, 60)
-    }
-    const shade = c.createLinearGradient(0, -7, 0, h - ground)
-    shade.addColorStop(0, '#27614099')
-    shade.addColorStop(0.06, '#fff29330')
-    shade.addColorStop(46 / (h - ground), '#21491833')
-    shade.addColorStop(58 / (h - ground), '#24163594')
-    shade.addColorStop(1, '#311735be')
-    c.fillStyle = shade
-    c.fillRect(0, -7, w, h - ground + 7)
-    c.setLineDash([6, 7])
-    thread(
-      [
-        [-15 + offset, 44],
-        [w + 220, 44],
-      ],
-      '#fff8bbad',
-      2.4,
-    )
-    c.setLineDash([])
-    for (let i = Math.floor(eye - w / 200) - 1; i < eye + w / 200 + 2; i++) {
-      const x = screen(i)
-      oval(x + 12, 12 + 8 * cos(i), 5, 1.5, '#4e692c59')
-      oval(x + 74, 25 + 6 * sin(i), 3, 1.8, '#fff1a070')
-      for (let j = 0; j < 4; j++) leaf(x, 52, 19 + 10 * cos(i + j), 2.3 + j * 0.56, '#3e7139')
-      if (i % 3 === 2) image('flower', x + 24, 73, 42, 0.38)
-      for (let j = -2; j <= 2; j++)
-        leaf(x, h - ground + 16, 54 + 28 * sin(i * 5 + j), j * 0.57, j % 2 ? '#164f46' : '#24614b')
-    }
-  }
   function snake(x: number, at: number) {
-    const rise = clamp((run.team[1].distance + spacing - at + 1.6) * 2)
-    const y = -6 - rise * (24 + 9 * sin(t * 6)),
-      wave = sin(t * 5 + at)
-    x += wave * 5
-    contactShadow(x, 20, 44)
+    const since = t - (run.scared.get(at) ?? -20)
+    const show = 1 - smooth(since / 0.28)
+    const purple = Math.floor(at) % 2 === 0
+    const rise = clamp((run.position(1) - at + 2.4) * 1.1)
+    oval(x, 15, 37, 10, '#4d3729')
+    c.save()
+    c.beginPath()
+    c.rect(x - 70, -120, 150, 140)
+    c.clip()
     const points: [number, number][] = []
-    for (let j = 0; j <= 25; j++) {
-      const f = j / 25
+    for (let j = 0; j <= 20; j++) {
+      const f = j / 20
       points.push([
-        x + 55 * (1 - f) + sin(f * 10 + t * 5) * 8,
-        17 + Math.min(0, 0.5 - f) * 2 * (17 - y) + 4 * cos(f * 9 + t * 6),
+        x + 32 * (1 - f) + 8 * sin(f * 8 + t * 4),
+        17 - f * (16 + 29 * rise + sin(t * 5) * 5) + 85 * (1 - show),
       ])
     }
-    thread(points, '#423259', 16)
-    thread(points, '#ad62b3', 12)
+    thread(points, purple ? '#793c7e' : '#54752f', 20)
+    thread(points, purple ? '#d799db' : '#a3c344', 15)
     c.setLineDash([2, 8])
-    thread(points, '#ffb5a9', 6)
+    thread(points, '#ffe19b', 7)
     c.setLineDash([])
-    const [sx, sy] = points[25]
-    oval(sx - 4, sy, 19, 15, '#783d83')
-    oval(sx - 4, sy - 2, 18, 14, '#cb84d1')
-    oval(sx - 6, sy + 5, 14, 6, '#ffdfac')
-    for (const dx of [-14, 1]) {
-      oval(sx + dx, sy - 4, 3.7, 5, '#362342')
-      oval(sx + dx - 1, sy - 6, 1.4, 1.4, '#fff7e5')
+    const [sx, sy] = points[20]
+    image(purple ? 'purple' : 'green', sx - 5, sy + 8, 49, 0.14 * sin(t * 3))
+    c.restore()
+    for (const sign of [-1, 1]) leaf(x + sign * 19, 21, 21, sign * 0.88, '#44853e')
+    if (since < 0.55) {
+      burst(x, 0, since / 0.55)
+      const dx = screen(run.position(1)) + 38
+      for (const dy of [-1, 0, 1])
+        thread(
+          [
+            [dx + 6, -19],
+            [dx + 21 + since * 28, -19 + dy * 17],
+          ],
+          '#fff5cb',
+          4,
+        )
     }
-    if (wave > 0)
-      thread(
-        [
-          [sx - 12, sy + 4],
-          [sx - 26, sy + 7],
-          [sx - 29, sy + 3],
-        ],
-        '#fd516d',
-        3,
-      )
   }
   function cage(x: number, fall: number, release: number) {
     const y = -180 * (1 - fall) - (ground + 30) * release
@@ -368,7 +457,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     const active = run.stop === idx,
       first = idx === 0
     const open =
-      run.stop > idx ? 1 : active && run.celebrating ? smooth((run.age - 0.57) / 0.86) : 0
+      run.stop > idx ? 1 : active && run.celebrating ? smooth((run.age - 0.25) / 0.39) : 0
     const bell = x + 41
     const by = -166 + open * 11 + sin(t * 3) * 3
     const ex = x + 237
@@ -382,23 +471,12 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         }
     }
     if (open < 1) {
-      const gx = x + 155
-      c.save()
-      c.translate(gx, -open * (ground + 80))
-      for (let j = -1; j <= 1; j++) {
-        const xx = j * 15
-        box(xx - 9, -ground, 18, ground + 25, 7, '#824929')
-        box(xx - 8, -ground, 13, ground + 20, 6, '#d39446')
-        for (let y = 0; y < ground; y += 58) rope(xx - 8, -y, xx + 7, -y, 5)
-      }
-      c.restore()
+      const gx = x + 160
+      rope(gx, -ground - 100, gx, -155 - open * 300, 6)
+      image('gate', gx, 28 - open * (ground + 85), 203)
     }
-    rope(bell, -ground, bell, by - 15, 5)
-    oval(bell, by + 14, 7, 8, '#74382b')
-    box(bell - 16, by - 20, 32, 36, 15, '#be6124')
-    box(bell - 14, by - 20, 26, 34, 12, '#ffc339')
-    box(bell - 22, by + 5, 44, 10, 5, '#ffe27b')
-    oval(bell - 6, by - 10, 4, 7, '#fff9d1', 0.34)
+    rope(bell, -ground - 60, bell, by - 45, 5)
+    image('bell', bell, by + 22, 77, 0.09 * sin(t * 4) + open * 0.2)
     if (active && run.celebrating) burst(bell, by, (run.age - 0.58) / 0.95)
   }
   function monkey(x: number, idx: number) {
@@ -413,8 +491,8 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       return
     }
     if (!here || !run.ready) return
-    const a = x + run.lead * 82,
-      b = x + (1 - run.lead) * 82
+    const a = screen(run.position(run.lead)),
+      b = screen(run.position(run.lead === 1 ? 0 : 1))
     const age = run.age
     if (run.step === 0) {
       const f = clamp(run.throwProgress)
@@ -423,8 +501,8 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       const f = smooth(age / 0.48)
       image('banana', mix(a, b, f), -90 - 32 * sin(pi * f), 45, 0, 0.5)
     } else {
-      const f = run.celebrating ? smooth(age / 0.66) : 0
-      const bx = run.celebrating ? mix(a, mx, f) : mix(b, a, smooth(age / 0.36)),
+      const f = run.celebrating ? smooth(age / 0.51) : 0
+      const bx = run.celebrating ? mix(b, mx, f) : mix(b, a, smooth(age / 0.36)),
         by = -99 - 77 * sin(pi * f)
       if (f < 1) {
         c.save()
@@ -453,14 +531,14 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         c.restore()
       } else {
         heart(mx - 41, my - 37, 15 + sin(t * 7) * 2)
-        const k = smooth((age - 0.67) / 0.96)
+        const k = smooth((age - 0.51) / 0.69)
         key(mix(mx, a, k), mix(my, -98, k) - 85 * sin(k * pi), run.lead ? red : blue)
-        burst(a, -98, (age - 1.48) / 0.7)
+        burst(a, -98, (age - 1.1) / 0.45)
       }
     }
   }
   function puppy(x: number, y: number, moving: boolean, airborne: boolean) {
-    const stride = run.team[1].distance * 10
+    const stride = run.position(1) * 10
     c.save()
     c.translate(x, y - (moving ? Math.abs(sin(stride)) * 7 : 0))
     c.rotate(airborne ? -0.13 : moving ? cos(stride) * 0.07 : sin(t * 3) * 0.024)
@@ -502,19 +580,25 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     for (const i of players) {
       const p = run.team[i],
         color = i ? red : blue
-      const floor = i ? 29 : 10
-      let x = screen(p.distance + i * spacing)
-      let lift = sin((pi * p.jump) / 0.82) * 72
+      const floor = (p.upper ? 7 : i ? 29 : 10) - 100 * p.height
+      let x = screen(run.position(i))
+      let lift = 0
       if (boost) {
         const mount = run.celebrating ? 1 : smooth(run.age / 0.47)
         const dismount = run.celebrating ? smooth((run.age - 0.75) / 0.46) : 0
-        x = mix(x, screen(run.at + (i === run.lead ? (i ? 0.5 : 0.32) : 0.41)), mount - dismount)
+        x = mix(
+          x,
+          screen(run.progress + (i === run.lead ? (i ? 0.5 : 0.32) : 0.41)),
+          mount - dismount,
+        )
+        if (i !== run.lead) x = mix(x, screen(run.at + 0.41), leap)
         if (i !== run.lead) lift += (i ? 88 : 36) * (mount - dismount) + 57 * leap
       }
       if (run.finished) lift = Math.abs(sin(t * 5 + i)) * 20
-      if (run.catchArmed && i === run.lead) lift += 10
+
       const y = floor - lift
-      if (run.sprint && p.moving)
+      const moving = run.moving && (i === 0 || run.position(1) < run.nextFork + 0.46)
+      if (run.sprint && moving)
         for (let j = 0; j < 4; j++) {
           const dx = x - 48 - ((t * 150 + j * 12) % 45)
           thread(
@@ -526,21 +610,37 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
             3,
           )
         }
-      contactShadow(x, floor, 50)
-      oval(x, floor, 36, 6, color)
+      if (!p.air) {
+        contactShadow(x, floor, 50)
+        oval(x, floor, 34, 5, color)
+      }
+      if (run.rescue) {
+        const bx = x + 6 * sin(t * 5 + i),
+          by = y - 109
+        rope(x, y - 40, bx, by, 3)
+        image('balloon', bx, by, 76, 0.08 * sin(t * 4))
+      }
+      const slide = trail.pipe(run.position(i))
+
       c.save()
       if (run.rain > 0) c.filter = 'brightness(' + (1 - run.rain * 0.29) + ') saturate(1.18)'
+      if (slide) {
+        c.translate(x, y)
+        const at = run.position(i)
+        c.rotate(0.33 + Math.atan2(level(at + 0.2) - level(at - 0.2), 40) * 0.55)
+        c.translate(-x, -y)
+      }
       if (i === 0)
         bunny(
           {
             x,
             feet: y,
             height: 82,
-            distance: p.distance,
+            distance: run.position(i),
             pixelsPerUnit: 100,
             time: t,
-            running: p.moving,
-            airborne: lift > 1,
+            running: moving && !slide,
+            airborne: p.air || slide || lift > 1,
             flying: false,
             landing: 0,
             reduced,
@@ -548,7 +648,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
           },
           { torso: 'body', paw: 'paw', sole: 'foot', wing: 'wing', cadence: 1 },
         )
-      else puppy(x, y, p.moving, lift > 1)
+      else puppy(x, y, moving && !slide, p.air || slide || lift > 1)
       c.restore()
       if (p.stun > 0)
         for (let j = 0; j < 3; j++)
@@ -564,6 +664,27 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
             'rgba(168,241,255,' + run.rain * (1 - f) + ')',
           )
         }
+      if (run.jumpHint(i)) {
+        const cy = y - 96 + 4 * sin(t * 10)
+        thread(
+          [
+            [x - 10, cy],
+            [x, cy - 11],
+            [x + 10, cy],
+          ],
+          '#fff7d9',
+          12,
+        )
+        thread(
+          [
+            [x - 10, cy],
+            [x, cy - 11],
+            [x + 10, cy],
+          ],
+          color,
+          7,
+        )
+      }
       if (run.ready && !run.celebrating && run.action(i) !== 'wait') {
         const cy = y - (run.monkey ? 134 : 104) + sin(t * 5) * 5
         if (boost) x -= 54
@@ -591,41 +712,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       }
     }
   }
-  function rain() {
-    c.save()
-    c.globalAlpha = run.rain
-    c.fillStyle = '#1f3a7540'
-    c.fillRect(0, -ground, w, h)
-    for (let i = 0; i < w * 0.26; i++) {
-      const y = ((t * 620 + i * 131) % (h + 32)) - ground,
-        x = (((i * 371 - y * 0.22) % w) + w) % w
-      thread(
-        [
-          [x, y],
-          [x - 4, y + 18],
-        ],
-        '#d3f4ff9a',
-        1.7,
-      )
-    }
-    for (let i = 0; i < w / 28; i++) {
-      const f = (t * (0.15 + 0.11 * cos(i)) + i * 0.743) % 1
-      const x = w * ((i * 0.383) % 1),
-        y = h * f - ground
-      thread(
-        [
-          [x, y],
-          [x - 1, y - 26],
-          [x + 1, y - 62],
-        ],
-        '#e2fbff30',
-        5,
-      )
-      oval(x, y, 5, 8, '#5495ad70')
-      oval(x - 1, y - 2, 2, 4, '#ffffffb8')
-    }
-    c.restore()
-  }
+  const rain = shower(c)
   return () => {
     const ratio = Math.min(
       2,
@@ -642,20 +729,33 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     const scale = Math.min(width / 540, height / 460)
     w = width / scale
     h = height / scale
-    ground = 0.66 * h
-    eye = run.intro ? 63 : run.progress + 0.99
+    eye = run.intro ? trail.stops[4] : run.progress + 1.05
+    ground = 0.66 * h + (run.intro ? 0 : trail.elevation(run.progress + 0.35) * 69)
+
     t = run.time
     c.setTransform(scale, 0, 0, scale, 0, 0)
     const zoom = Math.max(w / art.forest.width, h / art.forest.height) * 1.08
     const fw = art.forest.width * zoom,
       fh = art.forest.height * zoom
     c.drawImage(art.forest, (w - fw) * (0.5 + 0.37 * sin(eye * 0.115)), 0, fw, fh)
+    if (run.rain > 0) {
+      c.globalAlpha = run.rain
+      c.drawImage(art.storm, (w - fw) * 0.5, 0, fw, fh)
+      c.globalAlpha = 1
+    }
     c.translate(0, ground)
-    trail()
+    landscape()
+    tubes(false)
     if (run.intro) intro()
     else {
-      for (const at of snakes) if (Math.abs(screen(at) - w / 2) < w / 2 + 90) snake(screen(at), at)
-      for (const [idx, at] of stops.entries()) {
+      for (const at of trail.snakes)
+        if (Math.abs(screen(at) - w / 2) < w / 2 + 90) {
+          c.save()
+          c.translate(0, level(at))
+          snake(screen(at), at)
+          c.restore()
+        }
+      for (const [idx, at] of trail.stops.entries()) {
         const x = screen(at)
         if (x > w + 100 || x < -340) continue
         if (idx === 4) cage(x + 207, 1, run.celebrating ? smooth(run.age / 1.1) : 0)
@@ -663,9 +763,10 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         else gate(x, idx)
       }
       team()
-      if (run.rain > 0) rain()
+      tubes(true)
+      if (run.rain > 0) rain(t, w, h, ground, run.rain, (x) => level(atScreen(x)))
       if (run.finished) {
-        const x = screen(65.07)
+        const x = screen(run.at + 2.07)
         burst(x, -90, (run.age - 1.08) / 1.8)
         for (let j = 0; j < 3; j++) heart(x - 65 + j * 55, -176 + 10 * sin(t * 4 + j), 13)
       }
