@@ -1,3 +1,4 @@
+import { entrance, exit, ride, ridePose, delay } from './coaster'
 import { shower } from './shower'
 import { clamp, mix, smooth } from '../course'
 import { stageDrawing } from '../drawing'
@@ -132,6 +133,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     for (let j = Math.floor((eye - w / 200) * 0.8) - 1; j < (eye + w / 200) * 0.8 + 1; j++) {
       const x = (j - eye * 0.8) * 125 + w / 2
       if (
+        !trail.coaster(atScreen(x)) &&
         !trail.overWater(atScreen(x)) &&
         (atScreen(x) < trail.bridge[0] || atScreen(x) > trail.bridge[1])
       ) {
@@ -224,7 +226,9 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     bushes()
     let start = -20
     const [l, r] = trail.bridge
-    for (const [a, b] of [trail.gaps[0], trail.bridge, ...trail.gaps.slice(1)]) {
+    const cuts = [trail.gaps[0], trail.bridge, ...trail.gaps.slice(1)]
+    if (trail.long) cuts.splice(1, 0, [entrance, exit])
+    for (const [a, b] of cuts) {
       bank(start, screen(a))
       start = screen(b)
     }
@@ -248,7 +252,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       }
     }
     for (let j = Math.floor(atScreen(0)) - 1; j < atScreen(w) + 1; j++) {
-      if (trail.overWater(j) || (j >= l && j < r)) continue
+      if (trail.coaster(j) || trail.overWater(j) || (j >= l && j < r)) continue
       const x = screen(j),
         y = level(j)
       if (j % 3 === 1) image('flower', x, y + 71, 38, 0.25)
@@ -293,7 +297,91 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     }
   }
 
+  function coaster(front: boolean) {
+    if (!trail.long || screen(exit) < -90 || screen(entrance) > w + 90) return
+    c.save()
+    c.lineCap = 'butt'
+    c.lineJoin = 'round'
+    for (const [index, tube] of ride.tubes.entries()) {
+      const start = tube[0],
+        end = tube[tube.length - 1]
+      if (screen(start.x) > w + 90 || screen(end.x) < -90) continue
+      // The two rails are normal offsets from the centreline, even upside down.
+      function stripe(offset: number, width: number, ink: string) {
+        c.beginPath()
+        for (const p of tube) {
+          c.lineTo(screen(p.x) - sin(p.angle) * offset, -100 * p.y - 22 + cos(p.angle) * offset)
+        }
+        c.strokeStyle = ink
+        c.lineWidth = width
+        c.stroke()
+      }
+      if (!front) {
+        stripe(0, 115, '#11516ac9')
+        stripe(0, 105, index % 2 ? '#4ad7bfb0' : '#5acbeeb0')
+        stripe(33, 31, '#104f7640')
+        stripe(-48, 5, '#deffffc7')
+        stripe(49, 5, '#ffeb9c')
+        c.setLineDash([6, 12])
+        stripe(41, 3, '#e7ffffaf')
+        c.setLineDash([])
+      } else {
+        stripe(-36, 10, '#e9ffff45')
+        stripe(-45, 2, '#ffffffbc')
+        stripe(46, 3, '#fff6b4af')
+      }
+      for (const endPoint of [start, end]) {
+        c.save()
+        c.translate(screen(endPoint.x), -100 * endPoint.y - 22)
+        c.rotate(endPoint.angle)
+        if (!front) oval(0, 0, 18, 55, '#0f465e8c')
+        c.beginPath()
+        c.ellipse(0, 0, 17, 57, 0, front ? -pi / 2 : pi / 2, front ? pi / 2 : 1.5 * pi)
+        c.strokeStyle = '#874731'
+        c.lineWidth = 16
+        c.stroke()
+        c.strokeStyle = '#ffb942'
+        c.lineWidth = 11
+        c.stroke()
+        c.strokeStyle = '#fff3ad'
+        c.lineWidth = 3
+        c.stroke()
+        c.restore()
+      }
+    }
+    if (!front) {
+      for (const arc of ride.launches) {
+        if (screen(arc[0].x) > w || screen(arc[arc.length - 1].x) < 0) continue
+        for (let k = 9; k < arc.length; k += 10) {
+          const p = arc[k]
+          const shimmer = sin(t * 8 - k * 0.12)
+          image(
+            k === 49 ? 'star' : 'spark',
+            screen(p.x),
+            -100 * p.y - 22,
+            (k === 49 ? 36 : 16) + 4 * shimmer,
+            0.18 * shimmer,
+            0.5,
+          )
+        }
+      }
+      if (run.rideTime !== null) {
+        for (const i of players) {
+          const time = run.rideTime + i * delay(run.rideTime)
+          for (let j = 1; j <= 9; j++) {
+            const pose = ridePose(time - j * 0.023)
+            if (pose.kind === 'approach') continue
+            const r = 8 - j * 0.7
+            c.globalAlpha = (1 - j / 10) * 0.85
+            oval(screen(pose.x), -100 * pose.y - 22, r, r, i ? red : blue)
+          }
+        }
+      }
+    }
+    c.restore()
+  }
   function tubes(front: boolean) {
+    coaster(front)
     for (const [a, b] of trail.pipes) {
       if (screen(a) > w + 50 || screen(b) < -50) continue
       const line = (offset: number, width: number, color: string) => {
@@ -580,7 +668,9 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
     for (const i of players) {
       const p = run.team[i],
         color = i ? red : blue
-      const floor = (p.upper ? 7 : i ? 29 : 10) - 100 * p.height
+      const pose = run.rider(i)
+      const riding = pose && pose.kind !== 'approach'
+      const floor = (riding ? 17 : p.upper ? 7 : i ? 29 : 10) - 100 * p.height
       let x = screen(run.position(i))
       let lift = 0
       if (boost) {
@@ -598,7 +688,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
 
       const y = floor - lift
       const moving = run.moving && (i === 0 || run.position(1) < run.nextFork + 0.46)
-      if (run.sprint && moving)
+      if (run.sprint && moving && !riding)
         for (let j = 0; j < 4; j++) {
           const dx = x - 48 - ((t * 150 + j * 12) % 45)
           thread(
@@ -610,7 +700,7 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
             3,
           )
         }
-      if (!p.air) {
+      if (!p.air && !riding) {
         contactShadow(x, floor, 50)
         oval(x, floor, 34, 5, color)
       }
@@ -620,11 +710,15 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
         rope(x, y - 40, bx, by, 3)
         image('balloon', bx, by, 76, 0.08 * sin(t * 4))
       }
-      const slide = trail.pipe(run.position(i))
+      const slide = riding || trail.pipe(run.position(i))
 
       c.save()
       if (run.rain > 0) c.filter = 'brightness(' + (1 - run.rain * 0.29) + ') saturate(1.18)'
-      if (slide) {
+      if (riding) {
+        c.translate(x, y - 39)
+        c.rotate(pose.angle)
+        c.translate(-x, 39 - y)
+      } else if (slide) {
         c.translate(x, y)
         const at = run.position(i)
         c.rotate(0.33 + Math.atan2(level(at + 0.2) - level(at - 0.2), 40) * 0.55)
@@ -726,11 +820,18 @@ export function painter(canvas: HTMLCanvasElement, art: Art, run: Journey) {
       canvas.width = width
       canvas.height = height
     }
-    const scale = Math.min(width / 540, height / 460)
+    const rideView = trail.long
+      ? smooth(Math.min(run.progress - entrance + 4, exit + 4 - run.progress) / 3)
+      : 0
+    const scale = Math.min(width / mix(540, 825, rideView), height / mix(460, 625, rideView))
     w = width / scale
     h = height / scale
     eye = run.intro ? trail.stops[4] : run.progress + 1.05
-    ground = 0.66 * h + (run.intro ? 0 : trail.elevation(run.progress + 0.35) * 69)
+    ground = mix(
+      0.66 * h + (run.intro ? 0 : trail.elevation(run.progress + 0.35) * 69),
+      0.575 * h,
+      rideView,
+    )
 
     t = run.time
     c.setTransform(scale, 0, 0, scale, 0, 0)

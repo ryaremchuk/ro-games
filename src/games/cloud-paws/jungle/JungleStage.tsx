@@ -85,6 +85,7 @@ function status(run: Journey) {
     finished: run.finished,
     stop: run.stop,
     choice: run.choice,
+    ride: run.rider(0)?.kind,
     rescue: !!run.rescue,
     keys: run.keys,
     pads: players.map((i) => ({
@@ -182,6 +183,7 @@ export default function JungleStage({
     <div
       className="cloud-paws-stage jungle"
       data-stop={view.stop}
+      data-ride={view.ride}
       data-rescue={view.rescue || undefined}
     >
       <canvas ref={canvas} aria-label="Двоє в джунглях" />

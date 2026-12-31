@@ -1,3 +1,4 @@
+import { entrance, exit } from './coaster'
 import { mix, smooth } from '../course'
 
 // World units, positive upwards. The two lanes sample the same terrain at their own x.
@@ -79,7 +80,7 @@ const forks = [
   [59.6, 66.3],
 ] as const
 export type Way = 'up' | 'down'
-const extra = 32
+const extra = exit - entrance
 type Span = readonly [number, number]
 export class Trail {
   choices: Way[] = []
@@ -95,7 +96,7 @@ export class Trail {
   // Insert the roller coaster between the canopy and the bridge. All subsequent
   // scenery, landing tests and checkpoints use actual distance travelled.
   world(x: number) {
-    return this.choices[0] === 'up' && x > 33.5 ? x + extra : x
+    return this.long && x > entrance ? x + extra : x
   }
   choose(way: Way) {
     this.choices.push(way)
@@ -109,7 +110,12 @@ export class Trail {
     this.forks = forks.map(span)
     this.snakes = snakes.map(shift).filter((x) => this.route(x) !== 'up')
     this.pipes = [span([49.3, 53.2])]
-    if (this.choices[0] === 'up') this.pipes.unshift([33.5, 41.5], [45.5, 53.5], [57.5, 65.5])
+  }
+  get long() {
+    return this.choices[0] === 'up'
+  }
+  coaster(x: number) {
+    return this.long && x >= entrance && x <= exit
   }
   route(x: number) {
     return this.choices[this.forks.findIndex(([start, end]) => x > start + 0.5 && x < end)]
@@ -118,17 +124,14 @@ export class Trail {
     return x >= sprint[0] && x < this.world(sprint[1])
   }
   turbo(x: number) {
-    return this.choices[0] === 'up' && x >= 26 && x < 68
+    return this.choices[0] === 'up' && x >= 26 && x < exit + 2.5
   }
   pipe(x: number) {
     return this.pipes.some(([start, end]) => x >= start && x <= end)
   }
   elevation(x: number) {
-    if (this.choices[0] === 'up' && x > 33.5 && x < 65.5) {
-      const u = ((x - 33.5) * Math.PI) / 4
-      return 0.95 - 0.85 * (1 - Math.cos(u)) + 0.16 * Math.sin(2 * u)
-    }
-    const base = elevation(this.choices[0] === 'up' && x >= 65.5 ? x - extra : x)
+    if (this.coaster(x)) return 0.95
+    const base = elevation(this.long && x > exit ? x - extra : x)
     const idx = this.forks.findIndex(([a, b]) => x > a + 0.5 && x < b)
     const way = this.choices[idx]
     if (!way) return base

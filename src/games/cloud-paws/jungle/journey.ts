@@ -1,3 +1,4 @@
+import { entrance, exit, approachSpeed, spacing, delay, ride, ridePose } from './coaster'
 import { clamp, mix, smooth } from '../course'
 import { Trail, type Way } from './trail'
 
@@ -5,7 +6,7 @@ export type Player = 0 | 1
 export type Action = 'jump' | 'bark' | 'boost' | 'reach' | 'catch' | 'peel' | 'key' | 'wait'
 export type Cue = Action | 'bump' | 'win' | 'reward' | 'ring' | 'clear' | 'flag' | 'fall'
 export const players = [0, 1] as const
-export const spacing = 0.82
+
 const runner = () => ({
   height: 0,
   velocity: 0,
@@ -23,6 +24,10 @@ export class Journey {
   trail = new Trail()
   choice = false
   scared = new Map<number, number>()
+  rideTime: number | null = null
+  rider(i: Player) {
+    return this.rideTime === null ? null : ridePose(this.rideTime + i * delay(this.rideTime))
+  }
   time = 0
   intro = true
   stop = 0
@@ -54,7 +59,7 @@ export class Journey {
   get speed() {
     if (this.ready && !this.celebrating) return 0.72
     if (this.trail.pipe(this.progress)) return 6.6
-    if (this.trail.turbo(this.progress)) return 5.2
+    if (this.trail.turbo(this.progress)) return approachSpeed
     return this.sprint ? 3.1 : 1.5 - 0.55 * this.rain
   }
   get monkey() {
@@ -83,7 +88,10 @@ export class Journey {
   }
   position(i: Player) {
     // The puppy reaches the sign first and waits there for the bunny.
-    return i === 0 ? this.progress : Math.min(this.progress + spacing, this.nextFork + 0.46)
+    return (
+      this.rider(i)?.x ??
+      (i === 0 ? this.progress : Math.min(this.progress + spacing, this.nextFork + 0.46))
+    )
   }
   choose(way: Way) {
     if (!this.choice) return
@@ -125,7 +133,7 @@ export class Journey {
 
   action(i: Player): Action {
     if (this.finished || this.intro || this.rescue || this.choice) return 'wait'
-    if (this.trail.pipe(this.position(i))) return 'wait'
+    if (this.rideTime !== null || this.trail.pipe(this.position(i))) return 'wait'
     if (!this.ready || (this.celebrating && this.stop !== 4))
       return i === 1 && this.nearby !== undefined ? 'bark' : 'jump'
     if (this.stop === 4) return this.team[i].unlocked ? 'wait' : 'key'
@@ -219,6 +227,42 @@ export class Journey {
     if (!this.rescue) this.land()
   }
 
+  // Route progress stays monotone while physical x reverses at each loop.
+  private rideStep(dt: number) {
+    if (this.rideTime === null) {
+      if (
+        !this.trail.long ||
+        this.progress >= exit ||
+        this.progress + dt * approachSpeed < entrance - 2
+      )
+        return false
+      this.rideTime = (this.progress - entrance) / approachSpeed
+    }
+    this.rideTime += dt
+    if (this.rideTime >= ride.duration) {
+      this.progress = exit + (this.rideTime - ride.duration) * approachSpeed
+      this.rideTime = null
+      this.land()
+      return true
+    }
+    this.progress = ridePose(this.rideTime).focus
+    for (const i of players) {
+      const p = this.team[i]
+      const pose = ridePose(this.rideTime + i * delay(this.rideTime))
+      if (pose.kind === 'approach') {
+        const target = this.trail.elevation(pose.x)
+        p.height = mix(
+          p.height,
+          target,
+          clamp((dt * approachSpeed) / Math.max(0.01, entrance - pose.x)),
+        )
+      } else p.height = pose.y
+      p.velocity = p.grace = 0
+      p.upper = false
+      p.air = pose.kind === 'flight'
+    }
+    return true
+  }
   tick(dt: number) {
     this.time += dt
     this.age += dt
@@ -250,6 +294,7 @@ export class Journey {
         this.age = 0
       }
     }
+    if (this.rideStep(dt)) return
     const before = this.progress
     this.progress = Math.min(
       this.nextFork,

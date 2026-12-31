@@ -72,7 +72,7 @@ for (const first of ['up', 'down'] as const)
         run.tick(1 / fps)
         expect(run.rescue, 'at ' + run.progress).toBe(0)
       }
-      expect(run.progress).toBe(first === 'up' ? 115 : 83)
+      expect(run.progress).toBe(first === 'up' ? 121 : 83)
       expect(run.keys).toBe(2)
       expect(maxSpeed).toBe(6.6)
       expect(cues.filter((c) => c === 'win')).toHaveLength(1)

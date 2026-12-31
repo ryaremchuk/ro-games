@@ -53,10 +53,15 @@ test('Two children ride the long fork, recover together and rescue the lion', as
   await snap('fork')
   await page.setViewportSize({ width: 1112, height: 834 })
   await page.getByRole('button', { name: 'Вгору до тукана' }).tap()
-  await page.waitForTimeout(3300)
-  await snap('pipe')
-  // Ignore optional jumps on the canopy and take the next ravine.
-  await page.waitForTimeout(4000)
+  // The coaster carries both players through the open air without a jump tap.
+  for (let i = 0; i < 4; i++) {
+    await expect(stage).toHaveAttribute('data-ride', 'loop', { timeout: 10000 })
+    if (!i) await snap('loop')
+    if (i < 3) {
+      await expect(stage).toHaveAttribute('data-ride', 'flight')
+      if (!i) await snap('flight')
+    }
+  }
   await Promise.all([jump(1), jump(0)])
   await tap(1, 'Гавкнути на змію')
   await snap('shower')
